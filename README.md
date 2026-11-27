@@ -1,0 +1,87 @@
+# shutterjs
+
+Render canvas scenes to video without a browser. Your scene is a function of time that draws on a canvas;
+shutterjs draws it on the GPU with Skia, adds real shutter motion blur, splits the work across processes and hands you an mp4.
+
+No Chrome, no Puppeteer, no screenshots. On an M4 MacBook a 1080x1920 clip renders at around 25 to 30 fps with motion blur on.
+
+```js
+// hello.js
+import { scene, spring } from 'shutterjs';
+
+export default scene({
+  width: 1080,
+  height: 1920,
+  duration: 3,
+  background: '#0b0f17',
+  draw(ctx, t) {
+    const s = spring(t - 0.3);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 120px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('hello', 540, 960 + (1 - s) * 300);
+  },
+});
+```
+
+```bash
+npx shutter render hello.js --out hello.mp4
+npx shutter still hello.js --at 1.2 --out frame.png
+```
+
+Needs Node 20+ and ffmpeg on your PATH.
+
+## Writing scenes
+
+A scene is `scene({ width, height, duration, draw })` as the default export of a `.js` / `.mjs` file
+(`.ts` works too, on Node 22.6+).
+
+- **`draw(ctx, t, info)`** gets a standard 2D canvas context, already scaled, so you draw in scene units.
+  It has to be a pure function of `t`: workers render frames out of order, and motion blur draws several
+  instants per frame. Keep state out of it, or derive it from `t`.
+- **`cuts: [2.2, 5]`** marks hard cuts. Motion blur never mixes the two sides of a cut, so a cut stays a cut.
+- **`motion(t0, t1)`** (optional) returns how far the fastest thing on screen moves between `t0` and `t1`.
+  With it, quiet frames take 2 samples and a whip pan takes up to 32. Without it every moving frame takes 6.
+- **`setup()`** runs once per worker: load images (`loadImage` is exported) and fonts here.
+- **`fonts: { Inter: './Inter-Bold.ttf' }`** registers font files.
+
+Helpers, all pure functions of time: `spring`, `springAt`, `keys` (keyframes), `ease.*`, `progress`, `lerp`,
+`clamp`, `hash` (deterministic random), `camera` and `mixCamera`.
+
+See `examples/hello.js` for a whip, a spring, a cut and a camera push.
+
+## Options
+
+| flag | default | |
+|---|---|---|
+| `--scale` | 1 | pixel density. `--scale 2 --resize 1080x1920` supersamples |
+| `--fps` | scene's | |
+| `--shutter` | 180 | shutter angle in degrees, 0 turns blur off |
+| `--samples` | 6 | samples per moving frame, without a `motion()` hint |
+| `--gap` | 10 | target pixels between samples, with a `motion()` hint. Lower is smoother and slower |
+| `--workers` | half the cores | they share one GPU, so more is not faster |
+| `--cpu` | off | draw on the CPU |
+| `--from` / `--to` | whole clip | frame range |
+| `--audio` | | soundtrack to mux in |
+| `--crf` | 16 | x264 quality |
+
+The same options are available from code:
+
+```js
+import { render } from 'shutterjs';
+await render('hello.js', { out: 'hello.mp4', scale: 2, resize: [1080, 1920], audio: 'mix.wav' });
+```
+
+## How it works
+
+1. Each worker process loads your scene once and owns a GPU-backed Skia canvas (Metal on macOS, Vulkan on Linux).
+2. The coordinator hands out chunks of frames as workers free up, so a slow scene doesn't leave the others idle.
+3. For each frame the shutter is open for `angle / 360 / fps` seconds around `t`, clipped at cuts. The scene is drawn at
+   several instants inside that window and the samples are averaged in linear light, the way a sensor adds up light.
+   If the first and last instants are identical, the frame is still and the middle samples are skipped.
+4. Frames go to ffmpeg as raw RGB, one H.264 segment per chunk. Segments are joined without re-encoding and the audio is added.
+
+## Licence
+
+[PolyForm Small Business 1.0.0](LICENSE.md). Free for companies and sole proprietors with fewer than 100 people and
+under 1M USD revenue. Larger companies need a commercial licence: see [COMMERCIAL.md](COMMERCIAL.md).

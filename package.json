@@ -1,0 +1,34 @@
+{
+  "name": "shutterjs",
+  "version": "0.1.0",
+  "description": "Render canvas scenes to video without a browser. GPU drawing, real shutter motion blur, parallel workers.",
+  "keywords": ["video", "render", "canvas", "motion-blur", "animation", "skia", "reels", "motion-graphics"],
+  "license": "PolyForm-Small-Business-1.0.0",
+  "author": "Aswin Kumar",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "shutter": "dist/cli.js"
+  },
+  "files": ["dist", "LICENSE.md", "COMMERCIAL.md", "README.md"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test test/*.test.js",
+    "example": "tsc && node dist/cli.js render examples/hello.js --out examples/hello.mp4"
+  },
+  "dependencies": {
+    "skia-canvas": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3"
+  }
+}
