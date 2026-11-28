@@ -22,7 +22,7 @@ jobs:
       npm_tag: ${{ steps.v.outputs.npm_tag }}
       prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: v
         name: Tag, package.json and CHANGELOG agree
         run: |
@@ -55,7 +55,7 @@ jobs:
       contents: write # create the GitHub release
       id-token: write # npm provenance
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 22
