@@ -134,6 +134,9 @@ missing, ask, or leave that part out. Never invent a URL.
 
 - **The product is the star.** Rebuild its real interface with `ui` (see `ui.md`); if the user gave screenshots, match
   them. A generic dashboard nobody recognises sells nothing.
+- **Big enough to read on a phone.** The product takes most of the frame's height, and it shows few, large elements:
+  four to six rows, not twelve. Nothing a viewer is meant to read is smaller than about 32 units on a 1080 frame.
+  If the interface has to be small to fit, show less of it or push the camera in.
 - **One action, one result.** Each product moment is a single thing the pointer does and the visible thing that
   comes of it. Cut every step that is not the point.
 - **The pointer causes it.** The press and the reaction share a time. The pointer is on the control when it changes,
