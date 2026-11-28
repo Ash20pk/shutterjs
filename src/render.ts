@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultShutter, type ShutterOptions } from './engine.js';
 import { checkFfmpeg, stitch } from './ffmpeg.js';
+import { hasSound, writeSoundtrack } from './sound.js';
 import type { FromWorker, ToWorker } from './worker.js';
 
 export interface RenderOptions {
@@ -31,6 +32,8 @@ export interface RenderOptions {
   resize?: [number, number];
   /** soundtrack to mux in */
   audio?: string;
+  /** false leaves the scene's own sound out */
+  sound?: boolean;
   onProgress?: (p: Progress) => void;
 }
 
@@ -133,7 +136,10 @@ export async function render(scene: string, o: RenderOptions): Promise<RenderRes
     }));
     const list = path.join(tmp, 'list.txt');
     fs.writeFileSync(list, chunks.map(c => `file '${c.file.replace(/'/g, "'\\''")}'`).join('\n') + '\n');
-    stitch(list, out, (to - from) / meta.fps, o.audio ? path.resolve(o.audio) : undefined);
+    // an audio file given to render wins; otherwise the scene's own sound spec is mixed
+    let audio = o.audio ? path.resolve(o.audio) : undefined;
+    if (!audio && o.sound !== false && hasSound(meta.sound)) audio = writeSoundtrack(meta.sound, meta.duration, path.join(tmp, 'mix.wav'));
+    stitch(list, out, (to - from) / meta.fps, audio, from / meta.fps);
     return {
       out, frames: to - from, width: o.resize?.[0] ?? meta.width, height: o.resize?.[1] ?? meta.height, fps: meta.fps,
       seconds: (performance.now() - t0) / 1000, samples, stills, renderer: meta.renderer,

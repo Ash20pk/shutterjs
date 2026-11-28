@@ -65,9 +65,10 @@ export class SegmentWriter {
 }
 
 /** Join segments without re-encoding, add the soundtrack, cut to the exact duration. */
-export function stitch(listFile: string, out: string, duration: number, audio?: string): void {
+export function stitch(listFile: string, out: string, duration: number, audio?: string, audioFrom = 0): void {
   const args = ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listFile];
-  if (audio) args.push('-i', audio, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '192k');
+  // audioFrom: a partial render starts part-way into the soundtrack
+  if (audio) args.push(...(audioFrom > 0 ? ['-ss', audioFrom.toFixed(6)] : []), '-i', audio, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '192k');
   // an explicit -t rather than -shortest: -shortest can drop the last video frame at the audio frame boundary
   args.push('-c:v', 'copy', '-t', duration.toFixed(6), '-movflags', '+faststart', out);
   const r = spawnSync('ffmpeg', args, { stdio: ['ignore', 'ignore', 'inherit'] });

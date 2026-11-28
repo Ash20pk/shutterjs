@@ -3,7 +3,7 @@
 Render canvas scenes to video without a browser. Your scene is a function of time that draws on a canvas;
 shutterjs draws it on the GPU with Skia, adds real shutter motion blur, splits the work across processes and hands you an mp4.
 
-No Chrome, no Puppeteer, no screenshots. On an M4 MacBook the two 1080x1920 examples render at 40 and 90 fps with
+No Chrome, no Puppeteer, no screenshots. On an M4 MacBook the 1080x1920 examples render at 40 to 80 fps with
 motion blur on ([numbers below](#speed)).
 
 ```bash
@@ -58,6 +58,43 @@ Helpers, all pure functions of time: `spring`, `springAt`, `keys` (keyframes), `
 See `examples/hello.js` for a whip, a spring, a cut and a camera push, and `examples/chart.js` for a bar chart
 with text, gradients and a camera whip.
 
+## Moves, interface, sound
+
+The primitives above are enough for anything, but a launch clip is built from bigger pieces. They ship too, and
+`examples/launch.js` uses all of them in 150 lines: a typed hook, a rebuilt phone app, a pointer that presses a
+button, the result counting up, a camera push, an end card and a soundtrack.
+
+```js
+import { timeline, kinetic, enter, pose, pointer, drawPointer, cameraPath, frameOn, ui, layout, themes } from 'shutterjs';
+```
+
+- **Moves.** Entrances and exits as springs (`enter.rise`, `enter.pop`, `exit.lift`), kinetic type that arrives a word
+  at a time (`kinetic`), numbers that count and text that types, shared-element `carry`, a `pointer` that travels and
+  presses on time, hand-drawn marks (`underline`, `circleOn`, `arrowOn`, `tickOn`), `cameraPath` / `frameOn` /
+  `shake`, and `timeline` for shots with push, zoom and fade transitions.
+- **Interface.** A flex-style `layout` that returns every element's rectangle by name, and painters for the things
+  product videos are made of: `ui.panel`, `ui.button`, `ui.field`, `ui.bubble`, `ui.toggle`, `ui.bar`, `ui.icon`,
+  `ui.phone`, `ui.appWindow`. Screenshots and SVGs go in with `ui.cover` / `ui.contain`, and `ui.regionOf` maps a
+  region of one to the screen so you can point at it.
+- **Sound.** `scene({ sound: { events: [{ at: 2.2, sound: 'click' }], voice, music } })`. Ten effects synthesised in
+  the library (`pop`, `click`, `key`, `whoosh`, `thud`, `chime`...) sharing one room, voice files laid end to end
+  with `voiceTrack`, subtitles with `captionsFor` and `captions`, music that ducks under the voice. Mixed and muxed
+  on render.
+- **A pacing check.** `npx shutter check scene.js` watches the clip at low resolution and reports dead stretches,
+  pops that should be cuts or moves, a clip that is stills with jumps between them, an empty first frame, and the
+  times where the picture changes most, which is where the sounds go.
+
+```
+$ npx shutter check examples/launch.js
+10.0s at 30 fps, 7% still
+0s ▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▅▄▂▁▁▁▁▁▁▁▁▁▂▂▁▁▁▂▂▃▃▃▂▁▁▁▁▁▁▁▆█▁▁▁▁▁▁▁▁▁▁▁▁ 10.0s
+hits: 2.80 6.00 7.90
+ok
+```
+
+The full reference is in [`skill/moves.md`](skill/moves.md), [`skill/ui.md`](skill/ui.md) and
+[`skill/sound.md`](skill/sound.md): written for agents, readable by people.
+
 ## Use it from a coding agent
 
 shutterjs ships a skill that teaches an agent how to write a scene, check it on still frames and render it.
@@ -111,11 +148,12 @@ Node 22, best of 3:
 
 | scene | frames | captures | seconds | fps |
 |---|---|---|---|---|
-| `hello.js` (4 s, a whip and 54 spinning tiles) | 120 | 754 | 3.0 | 40 |
-| `hello.js`, blur off | 120 | 120 | 1.2 | 100 |
-| `chart.js` (10 s, text, gradients, one whip) | 300 | 751 | 3.3 | 90 |
-| `chart.js`, blur off | 300 | 300 | 2.1 | 143 |
-| `chart.js`, `--scale 2 --resize 1080x1920` | 300 | 907 | 13.3 | 23 |
+| `hello.js` (4 s, a whip and 54 spinning tiles) | 120 | 754 | 2.8 | 42 |
+| `hello.js`, blur off | 120 | 120 | 1.1 | 108 |
+| `launch.js` (10 s, phone UI, pointer, camera push, sound) | 300 | 752 | 4.2 | 71 |
+| `chart.js` (7 s, text, gradients, one whip) | 210 | 571 | 2.6 | 82 |
+| `chart.js`, blur off | 210 | 210 | 1.5 | 139 |
+| `chart.js`, `--scale 2 --resize 1080x1920` | 210 | 727 | 11.2 | 19 |
 
 A capture is one draw of your scene. Motion blur costs captures, so the fps you get depends on how much of the clip
 is moving and how heavy one draw is. A `motion()` hint is the cheapest speed-up: still and slow frames stop paying

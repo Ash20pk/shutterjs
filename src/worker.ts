@@ -3,13 +3,16 @@ import { Canvas, ImageData } from 'skia-canvas';
 import { createEngine, loadScene, type Engine, type EngineOptions } from './engine.js';
 import { SegmentWriter, type EncodeOptions } from './ffmpeg.js';
 
+import type { SoundSpec } from './sound.js';
+
 export type ToWorker =
   | { type: 'init'; scene: string; engine: EngineOptions }
   | { type: 'chunk'; from: number; to: number; file: string; encode: Omit<EncodeOptions, 'width' | 'height' | 'fps'> }
   | { type: 'still'; frame: number; file: string };
 
 export type FromWorker =
-  | { type: 'ready'; width: number; height: number; fps: number; frames: number; duration: number; renderer: string }
+  | { type: 'ready'; width: number; height: number; fps: number; frames: number; duration: number; renderer: string;
+      sceneWidth: number; sceneHeight: number; cuts: number[]; sound?: SoundSpec }
   | { type: 'chunk'; from: number; to: number; samples: number; stills: number; ms: number }
   | { type: 'still'; file: string }
   | { type: 'error'; message: string };
@@ -21,7 +24,8 @@ async function handle(m: ToWorker): Promise<void> {
   if (m.type === 'init') {
     engine = await createEngine(await loadScene(m.scene), m.engine);
     send({ type: 'ready', width: engine.width, height: engine.height, fps: engine.fps, frames: engine.frames,
-      duration: engine.scene.duration, renderer: engine.renderer });
+      duration: engine.scene.duration, renderer: engine.renderer, sceneWidth: engine.scene.width, sceneHeight: engine.scene.height,
+      cuts: engine.scene.cuts, sound: engine.scene.sound });
     return;
   }
   if (!engine) throw new Error('worker not initialised');

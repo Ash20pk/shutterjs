@@ -14,3 +14,10 @@ First release.
 - Chunk size adapts to the clip length, so short clips use every worker.
 - `shutter sheet`: a contact sheet of frames across the clip, for checking a scene without watching it.
 - `shutter skill`: installs the bundled agent skill for Claude Code, Codex and other agents. `--json` on `render`.
+- Moves: spring entrances and exits, kinetic type, counters and typed text, carries, a pointer that presses on time,
+  hand-drawn marks, camera paths, and `timeline` with push, zoom and fade transitions between shots.
+- Interface kit: `layout` plus painters (panel, button, field, bubble, toggle, bar, icon, phone, app window) and
+  helpers for screenshots.
+- Sound: `scene({ sound })` with ten synthesised effects, voice lines, subtitles and a music bed, mixed on render.
+  `shutter sound` exports the mix.
+- `shutter check`: a pacing check for dead stretches, pops, slideshow-style clips and silent hits.

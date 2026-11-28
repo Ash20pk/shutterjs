@@ -123,3 +123,92 @@ test('sheet writes a contact sheet and skill installs for each agent', async () 
   for (const d of dirs) assert.match(fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8'), /^---\nname: shutterjs\n/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('moves: entrances settle at rest, timeline declares its cuts, layout places boxes', async () => {
+  const m = await import('../dist/index.js');
+  const rise = m.enter.rise({ at: 1 });
+  assert.equal(rise(0.5).alpha, 0);
+  const settled = rise(5);
+  assert.ok(Math.abs(settled.y) < 0.01 && settled.alpha === 1 && settled.scale === 1);
+  assert.equal(m.exit.fade({ at: 2, dur: 0.5 })(3).alpha, 0);
+  assert.ok(m.travel(rise, 1, 1.1) > 0);
+
+  const tl = m.timeline([
+    { name: 'a', dur: 2, draw() {} },
+    { name: 'b', dur: 3, draw() {}, transition: 'push-left' },
+    { name: 'c', dur: 1, draw() {} },
+  ], { width: 100, height: 100 });
+  assert.equal(tl.duration, 6);
+  assert.deepEqual(tl.cuts, [5], 'only the hard cut is declared');
+  assert.equal(tl.start('b'), 2);
+  assert.ok(tl.motion(2.2, 2.25) > 0 && tl.motion(4, 4.1) === 0);
+
+  const r = m.layout({ dir: 'row', gap: 10, pad: 10, children: [{ id: 'a', w: 30 }, { id: 'b' }, { id: 'c', grow: 2 }] }, { x: 0, y: 0, w: 200, h: 50 });
+  assert.deepEqual(r.a, { x: 10, y: 10, w: 30, h: 30 });
+  assert.deepEqual(r.b, { x: 50, y: 10, w: 43.333333333333336, h: 30 });
+  assert.equal(Math.round(r.c.x + r.c.w), 190);
+
+  const p = m.pointer([{ at: 1, x: 0, y: 0 }, { at: 2, x: 100, y: 0, press: true }], 2);
+  assert.equal(Math.round(p.x), 100);
+  assert.ok(p.press > 0);
+  assert.equal(m.typed('hello', 0.5, 0, 4), 'he');
+});
+
+test('sound: every effect makes audible samples and the soundtrack is muxed into the video', async () => {
+  const m = await import('../dist/index.js');
+  for (const sound of m.SFX_NAMES) {
+    const s = m.synth({ at: 0, sound });
+    const peak = s.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+    assert.ok(peak > 0.05 && peak < 4 && s.every(Number.isFinite), sound);
+  }
+  const pcm = m.mix({ events: [{ at: 0.1, sound: 'pop' }, { at: 0.5, sound: 'whoosh', pan: 1 }] }, 1);
+  assert.equal(pcm.length, 96000);
+  assert.ok(pcm.every(v => Math.abs(v) <= 1));
+  assert.deepEqual([...m.mix({ events: [{ at: 0.1, sound: 'key' }] }, 0.3)], [...m.mix({ events: [{ at: 0.1, sound: 'key' }] }, 0.3)], 'deterministic');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
+  const sceneFile = path.join(dir, 'tiny.mjs');
+  fs.writeFileSync(sceneFile, `
+    import { scene } from ${JSON.stringify(path.resolve('dist/index.js'))};
+    export default scene({ width: 64, height: 48, duration: 1, fps: 24, sound: { events: [{ at: 0.2, sound: 'chime' }] },
+      draw(ctx, t) { ctx.fillStyle = '#fff'; ctx.fillRect(t * 40, 10, 8, 8); } });`);
+  const out = path.join(dir, 'tiny.mp4');
+  await render(sceneFile, { out, workers: 1 });
+  const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', out]).toString().trim().split(/\s+/);
+  assert.deepEqual(streams.sort(), ['audio', 'video']);
+
+  // voice lines laid end to end, and captions spread over them
+  const wav = path.join(dir, 'line.wav');
+  m.writeSoundtrack({ events: [{ at: 0, sound: 'rise' }] }, 0.8, wav);
+  const track = m.voiceTrack([wav, wav], { start: 0.5, gap: 0.25 });
+  assert.ok(Math.abs(track.clips[1].at - 1.55) < 0.01);
+  const caps = m.captionsFor(track, ['one two three four five six', 'seven'], 3);
+  assert.equal(caps.length, 3);
+  assert.equal(caps[0].text, 'one two three');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('check: flags a slideshow and a pop, passes a clip that keeps moving', async () => {
+  const { check } = await import('../dist/index.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
+  const lib = JSON.stringify(path.resolve('dist/index.js'));
+  const slides = path.join(dir, 'slides.mjs');
+  fs.writeFileSync(slides, `
+    import { scene } from ${lib};
+    export default scene({ width: 160, height: 90, duration: 4, fps: 24,
+      draw(ctx, t) { ctx.fillStyle = ['#e33', '#3c3', '#36f', '#fc3'][Math.floor(t)]; ctx.fillRect(10, 10, 140, 70); } });`);
+  const bad = await check(slides, { gpu: false });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.findings.some(f => f.code === 'slideshow'));
+  assert.equal(bad.findings.filter(f => f.code === 'pop').length, 3);
+
+  const moving = path.join(dir, 'moving.mjs');
+  fs.writeFileSync(moving, `
+    import { scene } from ${lib};
+    export default scene({ width: 160, height: 90, duration: 3, fps: 24,
+      draw(ctx, t) { ctx.fillStyle = '#fff'; ctx.fillRect(10 + t * 40, 20, 40, 40); } });`);
+  const good = await check(moving, { gpu: false });
+  assert.equal(good.ok, true);
+  assert.ok(good.stillShare < 0.05);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

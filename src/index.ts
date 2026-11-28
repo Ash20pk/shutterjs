@@ -6,3 +6,11 @@ export { installSkill, skillPath, type InstallSkillOptions } from './skill.js';
 export { createEngine, loadScene, defaultShutter, type Engine, type EngineOptions, type ShutterOptions } from './engine.js';
 export { Accumulator, sampleTimes, shotBounds, openTime, samplesFor } from './shutter.js';
 export { loadImage, FontLibrary, Path2D } from 'skia-canvas';
+export * from './moves.js';
+export * as ui from './ui.js';
+export { layout, themes, type Box, type Rects, type Theme, type IconName } from './ui.js';
+export { check, report, sparkline, type CheckOptions, type CheckResult, type Finding } from './check.js';
+export {
+  mix, synth, writeSoundtrack, voiceTrack, captionsFor, audioDuration, hasSound, SFX_NAMES,
+  type Sfx, type SoundEvent, type SoundSpec, type VoiceClip, type VoiceLine, type VoiceTrack, type MusicBed,
+} from './sound.js';

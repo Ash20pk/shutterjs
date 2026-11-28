@@ -40,5 +40,7 @@ jobs:
           npx shutter render hello.js --out hello.mp4 --to 30
           npx shutter still hello.js --at 1.2 --out frame.png
           npx shutter sheet hello.js --out sheet.png
+          npx shutter check hello.js
+          cp "$GITHUB_WORKSPACE/examples/launch.js" . && npx shutter render launch.js --out launch.mp4 --to 60
           npx shutter skill
           test -f .claude/skills/shutterjs/SKILL.md && test -f .agents/skills/shutterjs/SKILL.md

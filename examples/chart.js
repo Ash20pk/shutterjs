@@ -1,4 +1,4 @@
-// A 10 second vertical clip: a bar chart that grows bar by bar, a counting number, then a camera whip to a
+// A 7 second vertical clip: a bar chart that grows bar by bar, a counting number, then a camera whip to a
 // closing line. Text, gradients and one fast move: close to what a real explainer shot costs.
 // Render it:  npx shutter render examples/chart.js --out chart.mp4
 import { scene, springAt, keys, ease, progress, camera, clamp } from 'shutterjs';
@@ -14,7 +14,7 @@ const BARS = [
 ];
 const BASE = 1320; // y of the chart floor
 const TOP = 620; // y a bar of value 100 reaches
-const WHIP = [7.0, 7.5]; // the camera leaves the chart for the closing line
+const WHIP = [4.3, 4.8]; // the camera leaves the chart for the closing line
 
 const grow = (i, t) => springAt(t, 0.6 + i * 0.5, { stiffness: 140, damping: 16 });
 const camX = t => keys([[WHIP[0], W / 2], [WHIP[1], W / 2 + 1400, ease.inOutExpo]], t);
@@ -75,12 +75,12 @@ function closing(ctx, t) {
 export default scene({
   width: W,
   height: H,
-  duration: 10,
+  duration: 7,
   fps: 30,
   background: '#0b0f17',
   draw(ctx, t) {
     ctx.save();
-    camera(ctx, { x: camX(t), y: H / 2, zoom: 1 }, W, H);
+    camera(ctx, { x: camX(t), y: H / 2, zoom: 1 + 0.008 * t }, W, H); // a slow push keeps the holds alive
     chart(ctx, t);
     closing(ctx, t);
     ctx.restore();

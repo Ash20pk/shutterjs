@@ -1,4 +1,5 @@
 import type { CanvasRenderingContext2D } from 'skia-canvas';
+import type { SoundSpec } from './sound.js';
 
 export interface FrameInfo {
   /** the output frame this sample belongs to */
@@ -36,6 +37,11 @@ export interface SceneSpec {
    * When given, each frame takes only as many blur samples as its motion needs.
    */
   motion?: (t0: number, t1: number) => number;
+  /**
+   * The soundtrack: synthesised effects by time, voice files, a music bed. Mixed and added to the video on render,
+   * unless an audio file is passed to render instead.
+   */
+  sound?: SoundSpec;
 }
 
 export interface Scene extends SceneSpec {

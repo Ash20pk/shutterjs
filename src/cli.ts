@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { render, sheet, still } from './render.js';
+import { check, report } from './check.js';
+import { loadScene } from './engine.js';
+import { hasSound, writeSoundtrack } from './sound.js';
 import { installSkill, skillPath, SKILL_DIRS, type SkillTarget } from './skill.js';
 
 const HELP = `shutter: render canvas scenes to video
@@ -8,6 +11,8 @@ const HELP = `shutter: render canvas scenes to video
   shutter render <scene.js> --out out.mp4 [options]
   shutter still  <scene.js> --at <seconds> --out frame.png [options]
   shutter sheet  <scene.js> --out sheet.png [--count 12 | --at 0.5,1,2] [--cols 4]
+  shutter check  <scene.js> [--json] [--max-still 1.2]   pacing: dead stretches, pops, slideshow, where sounds belong
+  shutter sound  <scene.js> --out mix.wav                the scene's soundtrack on its own
   shutter skill  [--global] [--agent claude,agents]     teach your coding agent to use shutterjs
   shutter skill  --print                                 print the skill's folder
 
@@ -21,7 +26,8 @@ options
   --cpu             draw on the CPU instead of the GPU
   --from/--to <f>   frame range
   --resize <WxH>    downscale the encoded video
-  --audio <file>    soundtrack
+  --audio <file>    soundtrack file (replaces the scene's own sound)
+  --no-sound        leave the scene's own sound out
   --crf <n>         x264 quality                                              default 16
   --json            print the result as one line of JSON
 `;
@@ -50,6 +56,8 @@ const { values: v, positionals: pos } = parseArgs({
     crf: { type: 'string' },
     preset: { type: 'string' },
     json: { type: 'boolean' },
+    'max-still': { type: 'string' },
+    'no-sound': { type: 'boolean' },
     global: { type: 'boolean', short: 'g' },
     agent: { type: 'string' },
     print: { type: 'boolean' },
@@ -78,6 +86,16 @@ try {
       }
       for (const dir of installSkill({ global: v.global, targets })) console.log(dir);
     }
+  } else if (cmd === 'check') {
+    if (!file) usage(1);
+    const r = await check(file, { gpu: !v.cpu, maxStill: num(v['max-still']) });
+    console.log(v.json ? JSON.stringify({ ...r, activity: undefined }) : report(r));
+    if (!r.ok) process.exit(2);
+  } else if (cmd === 'sound') {
+    if (!file || !v.out) usage(1);
+    const s = await loadScene(file);
+    if (!hasSound(s.sound)) throw new Error('this scene declares no sound: add scene({ sound: { events: [...] } })');
+    console.log(writeSoundtrack(s.sound, s.duration, v.out));
   } else {
     if (!file || !v.out) usage(1);
     const shutter = Object.fromEntries(
@@ -89,7 +107,7 @@ try {
 
     if (cmd === 'render') {
       const r = await render(file, {
-        ...common, out: v.out, from: num(v.from), to: num(v.to), chunk: num(v.chunk), audio: v.audio, crf: num(v.crf), preset: v.preset,
+        ...common, out: v.out, from: num(v.from), to: num(v.to), chunk: num(v.chunk), audio: v.audio, sound: !v['no-sound'], crf: num(v.crf), preset: v.preset,
         onProgress: v.json ? undefined : p => process.stderr.write(`\r${p.done}/${p.total} frames  ${p.elapsed.toFixed(0)}s  ${(p.done / p.elapsed).toFixed(1)} fps   `),
       });
       if (v.json) {

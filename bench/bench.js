@@ -8,7 +8,8 @@ import { render } from '../dist/index.js';
 const runs = [
   { name: 'hello', scene: 'examples/hello.js', opts: {} },
   { name: 'hello, blur off', scene: 'examples/hello.js', opts: { shutter: { angle: 0 } } },
-  { name: 'chart', scene: 'examples/chart.js', opts: {} },
+  { name: "launch (10 s, phone UI, pointer, sound)", scene: "examples/launch.js", opts: {} },
+  { name: "chart", scene: 'examples/chart.js', opts: {} },
   { name: 'chart, blur off', scene: 'examples/chart.js', opts: { shutter: { angle: 0 } } },
   { name: 'chart, 2x supersampled', scene: 'examples/chart.js', opts: { scale: 2, resize: [1080, 1920] } },
 ];
