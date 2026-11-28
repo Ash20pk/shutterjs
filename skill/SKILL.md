@@ -1,148 +1,160 @@
 ---
 name: shutterjs
-description: Make a video from code with shutterjs. A scene is a JavaScript function that draws on a canvas at time t; shutterjs renders it to an mp4 with real motion blur, no browser. Use when asked to make, render or edit a video, reel, short, animation, motion graphic, animated chart, title card, explainer clip or GIF-style loop from code, or when a project already has shutterjs scenes.
+description: Direct and build a video from code with shutterjs. Given a brief ("a 15 second launch video for my app", "explain binary search as a reel", "animate this chart"), pitch a few angles, then build the one that is picked as a JavaScript scene drawn on a canvas and render it to an mp4 with real motion blur and sound, no browser. Use when asked to make, direct, render or edit a video, reel, short, launch clip, product demo, explainer, animated chart, title card or motion graphic from code, or when a project already has shutterjs scenes.
 ---
 
 # shutterjs
 
-You write one file that draws the video on a canvas as a function of time. shutterjs renders it to an mp4.
-You cannot watch the video, so you check your work on still frames. Do not hand back a video you have not looked at.
+You are the director and the editor. The user gives a brief; you pitch angles, they pick, you build the clip as one
+JavaScript file and render it. You cannot watch a video, so you check it with a contact sheet and a pacing check.
+Never hand back a clip you have not checked.
+
+Reference pages, next to this file. Read the one you need before using that part of the library:
+
+- `moves.md`: entrances, kinetic type, carries, the pointer, hand-drawn marks, camera, shot transitions
+- `ui.md`: rebuilding an interface (layout, buttons, fields, phone and window frames) and using screenshots
+- `sound.md`: effects, voice-over, subtitles, music
 
 ## Setup
 
-Needs Node 20.6+ and `ffmpeg` on PATH (`ffmpeg -version`). In the project:
+Node 20.6+ and `ffmpeg` on PATH. In the project: `npm install shutterjs`.
 
-```bash
-npm install shutterjs
-```
+## 1. Pitch before you build
 
-## The loop
+Unless the user handed you an exact script or storyboard, do not write code first. Reply with **three angles**
+that differ in idea, not in colour. For each one:
 
-1. Write the scene file.
-2. `npx shutter sheet scene.js --out sheet.png` and open `sheet.png`. It is 12 frames from across the clip with
-   their times. Fix what is wrong: text off the edge, things overlapping, an empty stretch, the wrong order.
-3. `npx shutter still scene.js --at 2.4 --out f.png` for a full-size look at any moment you are unsure about,
-   especially the middle of a fast move.
-4. `npx shutter render scene.js --out out.mp4 --json` when the sheet reads right. The JSON has the frame count,
-   size and seconds it took.
+- **Name** and one line on the idea.
+- **First second**: exactly what is on screen and moving at frame 1. This is the hook; it decides whether anyone watches.
+- **How it unfolds**: three or four beats, each a thing that happens, with rough times.
+- **Last frame**, and the one line a viewer would repeat to someone else.
 
-Repeat 2 and 3 after every change. A sheet takes a second or two; a wrong video costs the user a watch.
+Then say which you would make and why, and stop for their pick. Ask at most one question, and only if the answer
+changes the angles (who is it for, where will it play). If nobody can answer (a headless run), choose the strongest
+yourself, say which and why in one line, and carry on.
 
-## A scene
+Angles worth reaching for, pick what fits the brief:
+
+- **Show the thing working**: the product's own interface, one action, its result. Rebuilt with `ui`, driven by a pointer.
+- **The number**: one figure that changes, big, counted up, with the cause shown next to it.
+- **Before / after**: the slow way, then the same job done the new way, same framing so the difference is the only change.
+- **One object, followed**: a request, a coin, a file. It travels through the system and the camera stays with it.
+- **The claim, then proof**: a bold line of type, then the evidence that earns it.
+
+A good hook shows a result or a problem in motion. A logo, a greeting or an empty frame is not a hook.
+
+## 2. Beat sheet
+
+When an angle is picked, write the beats as a table before the code: start time, what the viewer sees, what moves,
+what sound lands. Hold to these:
+
+- Something starts or changes at least every second. No frame holds still while the clip still has something to say.
+- Each beat is caused by the one before it: a press makes the number change, the number arriving makes the camera
+  move. Things that just appear on a timer read as a slideshow.
+- One thing at a time is the subject. Everything else is quiet or gone.
+- Carry rather than replace: move the camera, slide the next shot in, or carry an element across. Use a hard cut
+  only when the idea changes.
+- 10 to 20 seconds unless asked otherwise. Vertical 1080x1920 for reels and shorts, 1920x1080 for the web.
+
+## 3. Build
+
+One file, times as named constants at the top, shots as functions, the soundtrack reading the same constants.
 
 ```js
 // scene.js
-import { scene, springAt, keys, ease, progress } from 'shutterjs';
+import { scene, timeline, kinetic, enter, pose } from 'shutterjs';
 
-const W = 1080, H = 1920;                       // vertical. 1920x1080 for landscape, 1080x1080 for square
+const W = 1080, H = 1920;
+
+function hook(ctx, t) {                 // t = seconds since this shot began
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 120px sans-serif';
+  kinetic(ctx, 'Ship it today', W / 2, 900, t, { at: -0.2 });   // negative: already arriving on frame 0
+}
+function proof(ctx, t) { /* ... */ }
+
+const tl = timeline([
+  { name: 'hook', dur: 2.5, draw: hook },
+  { name: 'proof', dur: 5, draw: proof, transition: 'push-up' },
+], { width: W, height: H });
 
 export default scene({
-  width: W,
-  height: H,
-  duration: 6,                                  // seconds
-  fps: 30,
-  background: '#0b0f17',
-  draw(ctx, t) {
-    // ctx is a standard CanvasRenderingContext2D. t is seconds from the start.
-    const s = springAt(t, 0.4, { stiffness: 200, damping: 16 });   // 0 -> 1, starting at 0.4s, slight overshoot
-    ctx.globalAlpha = progress(t, 0.4, 0.7);                       // fade in over 0.3s
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 120px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('hello', W / 2, H / 2 + (1 - s) * 200);
-    ctx.globalAlpha = 1;
-  },
+  width: W, height: H, fps: 30, background: '#0d0f14',
+  duration: tl.duration, cuts: tl.cuts, draw: tl.draw, motion: tl.motion,
+  sound: { events: [{ at: tl.start('proof') - 0.1, sound: 'whoosh' }] },
 });
 ```
 
-The file is always loaded as an ES module: use `import` / `export`, whatever `package.json` says.
+A scene without `timeline` is just `scene({ width, height, duration, draw(ctx, t, info) {...} })`. `ctx` is a
+standard CanvasRenderingContext2D. The file always loads as an ES module.
 
-## The one rule
+### The one rule
 
-`draw(ctx, t)` must depend only on `t`. Frames are rendered out of order on several processes, and each frame is
-drawn at several instants for motion blur. So:
+`draw` must depend only on `t`. Frames render out of order on several processes and each frame is drawn at several
+instants for motion blur.
 
-- No counters, no `let x = 0; x += speed` outside or inside draw, no `Date.now()`, no `Math.random()`.
-- Every position, size, opacity and colour is computed from `t`: `x = keys([[1, 0], [2, 500]], t)`.
-- For randomness use `hash(i, 7)`: the same seeds always give the same number in [0, 1).
-- Simulations (particles, physics) need a closed form in `t`, or a table built once in `setup()`.
+- No counters or accumulating state, no `Date.now()`, no `Math.random()`. Use `hash(i, 7)` for randomness.
+- Every position, size, opacity and colour is computed from `t`.
+- Anything that changes in steps (digits counting, text being typed, a label swapping) must use the frame's time, not
+  the sample's, or blur shows two values at once: `tf` in a timeline shot (4th argument), or `frameTime(info)`.
 
-## Helpers (all imported from 'shutterjs')
+### Core helpers (all imported from 'shutterjs')
 
 | | |
 |---|---|
-| `progress(t, start, end)` | 0 before start, 1 after end, linear between. The base of every timed fade or wipe. |
-| `ease.outCubic(u)` etc. | `linear`, `in/out/inOutQuad`, `in/out/inOutCubic`, `outExpo`, `inOutExpo`, `outBack`. Wrap `progress`. |
-| `keys([[time, value, ease?], ...], t)` | Keyframes. The ease on a key shapes the move arriving at it. Holds before the first and after the last. |
-| `spring(t, { stiffness, damping })` | 0 to 1 from t = 0. Defaults 170 / 26 (no bounce). Damping 12 to 16 bounces. |
-| `springAt(t, start, opts)` | The same, starting at `start` seconds. |
-| `lerp(a, b, u)`, `clamp(x, lo, hi)` | |
-| `hash(...seeds)` | Deterministic random in [0, 1). |
-| `camera(ctx, { x, y, zoom, rotate }, W, H)` | Puts world point (x, y) at the centre of the frame. Call inside `ctx.save()` / `ctx.restore()`. |
-| `mixCamera(a, b, u)` | Blend two camera states for a move. |
-| `loadImage(path)` | Use in `setup()`, draw with `ctx.drawImage`. |
+| `progress(t, start, end)` | 0 before start, 1 after end, linear between |
+| `ease.outCubic(u)` etc. | `linear`, `in/out/inOutQuad`, `in/out/inOutCubic`, `outExpo`, `inOutExpo`, `outBack` |
+| `keys([[time, value, ease?], ...], t)` | keyframes; holds before the first and after the last |
+| `spring(t, { stiffness, damping })`, `springAt(t, start, opts)` | 0 to 1; defaults 170 / 26, damping 12 to 16 bounces |
+| `lerp`, `clamp`, `hash(...seeds)` | |
+| `camera(ctx, { x, y, zoom, rotate }, W, H)` | world point (x, y) at the centre of the frame; inside save/restore |
+| `loadImage(path)` | in `setup()`; then `ctx.drawImage` or `ui.cover` |
 
-## Scene options
+### Scene options
 
-- `cuts: [2.2, 5]`: times of hard cuts. Blur never mixes the two sides. Declare every cut, or the frame at the
-  cut is a double exposure of both shots.
-- `motion(t0, t1)`: return how far (in scene units) the fastest thing on screen moves between `t0` and `t1`.
-  Optional. With it, still frames cost 2 draws and fast ones get up to 32, so the render is faster and whips
-  are smoother. Compute it from the same functions that place things: `Math.abs(x(t1) - x(t0))`.
-- `setup()`: runs once per worker before any frame. Load images here and keep them in module variables.
-- `fonts: { Inter: './fonts/Inter-Bold.ttf' }`: font files by family name. Without this only system fonts
-  work, and they differ between machines, so ship a font file when the look matters.
+- `cuts: [2.2, 5]`: hard cuts. Blur never mixes the two sides. `timeline` fills this in for you.
+- `motion(t0, t1)`: how far (scene units) the fastest thing moves between two times. Makes still frames cheap and
+  fast moves smooth. `Math.max(tl.motion(t0, t1), yourOwnTravel)`.
+- `setup()`: once per worker; load images here into module variables.
+- `fonts: { Inter: './fonts/Inter-Bold.ttf' }`: ship font files when the look matters; system fonts differ by machine.
+- `sound: { events, voice, music }`: see `sound.md`.
 
-## Structure for more than one shot
+## 4. Check, every time you change something
 
-```js
-const SHOTS = [
-  { from: 0, to: 2.5, draw: intro },
-  { from: 2.5, to: 6, draw: chart },
-];
-export default scene({
-  width: W, height: H, duration: 6,
-  cuts: SHOTS.slice(1).map(s => s.from),
-  draw(ctx, t) {
-    const s = SHOTS.find(s => t < s.to) ?? SHOTS[SHOTS.length - 1];
-    s.draw(ctx, t - s.from, t);     // each shot gets its own local time
-  },
-});
+```bash
+npx shutter check scene.js                     # pacing: dead stretches, pops, slideshow, where the hits are
+npx shutter sheet scene.js --out sheet.png     # 12 frames across the clip; open the image and look
+npx shutter still scene.js --at 2.4 --out f.png   # one full-size frame, for a detail or the middle of a fast move
 ```
 
-Keep times in named constants at the top so retiming is one edit.
+`check` exits non-zero on errors. Fix every ERROR and every WARN you cannot justify, then look at the sheet for what
+a program cannot judge: is the subject obvious in each frame, is text inside the frame and readable, does anything
+overlap, does each frame differ from the one before for a reason. `--count 24` or `--at 1.9,2.0,2.1` for a closer look.
+
+`check` also prints `hits`, the times where the picture changes most. Each one wants a sound.
+
+## 5. Render and report
+
+```bash
+npx shutter render scene.js --out out.mp4 --json                          # draft, a few seconds
+npx shutter render scene.js --out out.mp4 --scale 2 --resize 1080x1920    # supersampled final, about 4x slower
+```
+
+Tell the user where the file is, how long it is, what you checked, and anything you could not verify. You cannot
+hear the soundtrack: say so, and say what is on it.
 
 ## Things that go wrong
 
-- **A counting number has a ghost digit over it.** Blur averages several instants, and the text changed between
-  them. Anything that switches in steps (digits, labels, a swapped icon) should use the frame's own time, not the
-  sample's: `draw(ctx, t, info) { const tf = info.frame / info.fps; ... }` and compute the text from `tf`.
-
-- **Text off screen or clipped.** Measure with `ctx.measureText(s).width` and shrink or wrap. On vertical video keep
+- **Text off screen.** `fitFont(ctx, text, maxWidth, size)` or `kinetic(..., { maxWidth })`. On vertical video keep
   text inside x 80 to 1000 and y 250 to 1500: phone UI covers the top and bottom.
-- **Canvas state leaking between elements.** Wrap each element in `ctx.save()` / `ctx.restore()`, and reset
-  `globalAlpha` after a fade.
-- **Nothing happens for a second.** Viewers leave. Something should start or change at least every second or so.
-- **Everything appears at once.** Stagger: `springAt(t, start + i * 0.08)`.
-- **A move looks like a jump.** It is too fast for its distance or it crosses an undeclared cut. Check the middle
-  frame with `still`.
-- **Slow render.** Add `motion()`, or draw less per frame (cache a static background into an offscreen
-  `new Canvas(w, h)` from 'skia-canvas' in `setup()` and `drawImage` it).
-
-## Output
-
-```bash
-npx shutter render scene.js --out out.mp4                              # 1080p draft, motion blur on
-npx shutter render scene.js --out out.mp4 --scale 2 --resize 1080x1920 # supersampled final (about 4x slower)
-npx shutter render scene.js --out out.mp4 --audio mix.wav              # with a soundtrack
-npx shutter render scene.js --out part.mp4 --from 60 --to 150          # only frames 60 to 149
-```
-
-`--shutter 0` turns blur off, `--fps 60` overrides the scene. From code: `import { render, still, sheet } from 'shutterjs'`.
-
-Tell the user where the file is, how long it is, and what you checked on the sheet.
+- **State leaking between elements.** Wrap each element in `ctx.save()` / `ctx.restore()`; `pose()` does it for you.
+- **A ghost digit over a number.** It used `t` instead of the frame's time. See the one rule.
+- **A move looks like a jump.** Too fast for its distance, or it crosses an undeclared cut. `still` the middle frame.
+- **Reads as a slideshow.** Entrances all at once then nothing: stagger them, keep a slow camera drift
+  (`zoom: 1 + 0.01 * t`), bring the next thing in before the last one has finished.
+- **Slow render.** Add `motion()`, or cache a static background into an offscreen canvas in `setup()`.
 
 ## Licence
 
 shutterjs is free for companies under 100 people and under 1M USD revenue (PolyForm Small Business). Larger
-companies need a commercial licence: see COMMERCIAL.md in the package. Mention this if the user is clearly one.
+companies need a commercial licence: see COMMERCIAL.md in the package. Mention it if the user is clearly one.
