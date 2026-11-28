@@ -68,11 +68,11 @@ ui.panel(ctx, box);
 
 ## The pointer
 
-A pointer makes things happen. Give it stops; it leaves early enough to arrive on time, and presses on arrival.
-Fire the reaction at the same time as the stop, so the press and its result read as one event.
+Give the pointer stops; it leaves early enough to arrive on time, and presses on arrival. Use one beat constant for
+the stop, the reaction and the score's hit.
 
 ```js
-const PRESS = 2.2;
+const PRESS = g.beat(7.5);
 const STOPS = [
   { at: 1.2, x: 900, y: 1500 },                         // where it starts
   { at: PRESS, x: btn.x, y: btn.y, press: true },
@@ -85,7 +85,7 @@ drawPointer(ctx, pointer(STOPS, t), { size: 70 });
 
 `pointer()` returns `{ x, y, press, alpha }`.
 
-## Marks: a teacher's pen
+## Marks drawn by hand
 
 Each takes `u` from 0 to 1 for how much is drawn. Set `ctx.strokeStyle` and `ctx.lineWidth` first.
 
@@ -119,15 +119,18 @@ it keeps holds from going dead.
 
 ```js
 const tl = timeline([
-  { name: 'hook', dur: 2.5, draw: hook },
-  { name: 'app', dur: 5, draw: app, transition: 'push-up', transitionDur: 0.55 },
-  { name: 'end', dur: 2.4, draw: endCard, transition: 'zoom' },
-], { width: W, height: H });
+  { name: 'hook', beats: 4, draw: hook },
+  { name: 'app', beats: 8, draw: app, transition: 'push-up' },
+  { name: 'end', beats: 4, draw: endCard, transition: 'zoom', transitionBeats: 0.5 },
+], { width: W, height: H, tempo: 104 });
 ```
+
+With a `tempo`, shots take `beats` and transitions last one beat unless `transitionBeats` says otherwise. Without
+one, use `dur` and `transitionDur` in seconds.
 
 Each shot's `draw(ctx, t, info, tf)` gets its own clock starting at 0 (`tf` is the frame-time version).
 `transition` is how a shot arrives: `'cut'` (default, declared in `tl.cuts`), `'fade'`, `'push-left'`, `'push-right'`,
 `'push-up'`, `'push-down'`, `'zoom'`. During a transition both shots are on screen and the outgoing one keeps running.
 
 `tl.duration`, `tl.cuts`, `tl.draw` go straight into `scene()`. `tl.start('app')` is when that shot
-begins: use it to place sounds.
+begins, in seconds; `tl.beat(n)` turns beats into seconds.

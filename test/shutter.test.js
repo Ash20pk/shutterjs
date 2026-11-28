@@ -152,23 +152,41 @@ test('animation: entrances settle at rest, timeline declares its cuts, layout pl
   assert.equal(m.typed('hello', 0.5, 0, 4), 'he');
 });
 
-test('sound: every effect makes audible samples and the soundtrack is muxed into the video', async () => {
+test('score: every instrument plays, keys and grids are right, grooves land on the beat, the mix is muxed', async () => {
   const m = await import('../dist/index.js');
-  for (const sound of m.SFX_NAMES) {
-    const s = m.synth({ at: 0, sound });
+  for (const play of m.INSTRUMENTS) {
+    const s = m.voice(play, { f: 220 });
     const peak = s.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
-    assert.ok(peak > 0.05 && peak < 4 && s.every(Number.isFinite), sound);
+    assert.ok(peak > 0.05 && peak < 4 && s.every(Number.isFinite), play);
   }
-  const pcm = m.mix({ events: [{ at: 0.1, sound: 'pop' }, { at: 0.5, sound: 'whoosh', pan: 1 }] }, 1);
+  const am = m.parseKey('Am');
+  assert.equal(Math.round(am.freq(1, 4)), 440);
+  assert.equal(Math.round(am.freq(3, 4)), 523, 'minor third: C');
+  assert.equal(Math.round(m.parseKey('D').freq(3, 4)), 370, 'major third: F#');
+  assert.equal(Math.round(am.freq(8, 4)), 880);
+  const g = m.grid(120);
+  assert.equal(g.beat(3), 1.5);
+  assert.equal(g.bar(2), 4);
+  assert.equal(g.snap(0.74, 2), 0.75);
+  const kicks = m.grooveHits({ tempo: 120, groove: 'four' }, 2).filter(h => h.play === 'kick').map(h => h.at);
+  assert.deepEqual(kicks, [0, 0.5, 1, 1.5]);
+  const rested = m.grooveHits({ tempo: 120, groove: { style: 'four', rest: [[1, 3]] } }, 2).filter(h => h.play === 'kick').map(h => h.at);
+  assert.deepEqual(rested, [0, 1.5]);
+
+  const spec = { tempo: 120, key: 'F', groove: 'pulse', hits: [{ beat: 1, play: 'pluck', note: 3 }, { at: 0.5, play: 'riser', len: 1, pan: 1 }] };
+  const pcm = m.mix(spec, 1);
   assert.equal(pcm.length, 96000);
   assert.ok(pcm.every(v => Math.abs(v) <= 1));
-  assert.deepEqual([...m.mix({ events: [{ at: 0.1, sound: 'key' }] }, 0.3)], [...m.mix({ events: [{ at: 0.1, sound: 'key' }] }, 0.3)], 'deterministic');
+  assert.deepEqual([...m.mix(spec, 0.6)], [...m.mix(spec, 0.6)], 'deterministic');
+  const tl = m.timeline([{ beats: 4, draw() {} }, { beats: 2, draw() {}, transition: 'fade' }], { width: 10, height: 10, tempo: 120 });
+  assert.equal(tl.duration, 3);
+  assert.equal(tl.starts[1], 2);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
   const sceneFile = path.join(dir, 'tiny.mjs');
   fs.writeFileSync(sceneFile, `
     import { scene } from ${JSON.stringify(path.resolve('dist/index.js'))};
-    export default scene({ width: 64, height: 48, duration: 1, fps: 24, sound: { events: [{ at: 0.2, sound: 'chime' }] },
+    export default scene({ width: 64, height: 48, duration: 1, fps: 24, tempo: 120, sound: { hits: [{ beat: 0.5, play: 'bell' }] },
       draw(ctx, t) { ctx.fillStyle = '#fff'; ctx.fillRect(t * 40, 10, 8, 8); } });`);
   const out = path.join(dir, 'tiny.mp4');
   await render(sceneFile, { out, workers: 1 });
@@ -177,7 +195,7 @@ test('sound: every effect makes audible samples and the soundtrack is muxed into
 
   // voice lines laid end to end, and captions spread over them
   const wav = path.join(dir, 'line.wav');
-  m.writeSoundtrack({ events: [{ at: 0, sound: 'rise' }] }, 0.8, wav);
+  m.writeSoundtrack({ hits: [{ at: 0, play: 'riser', len: 1 }] }, 0.8, wav);
   const track = m.voiceTrack([wav, wav], { start: 0.5, gap: 0.25 });
   assert.ok(Math.abs(track.clips[1].at - 1.55) < 0.01);
   const caps = m.captionsFor(track, ['one two three four five six', 'seven'], 3);
@@ -186,7 +204,7 @@ test('sound: every effect makes audible samples and the soundtrack is muxed into
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('check: flags a static clip and a pop, passes a clip that keeps moving', async () => {
+test('check: flags jumps, off-grid cuts and flat bars; passes a clip on its grid', async () => {
   const { check } = await import('../dist/index.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
   const lib = JSON.stringify(path.resolve('dist/index.js'));
@@ -197,17 +215,26 @@ test('check: flags a static clip and a pop, passes a clip that keeps moving', as
       draw(ctx, t) { ctx.fillStyle = ['#e33', '#3c3', '#36f', '#fc3'][Math.floor(t)]; ctx.fillRect(10, 10, 140, 70); } });`);
   const bad = await check(slides, { gpu: false });
   assert.equal(bad.ok, false);
-  assert.ok(bad.findings.some(f => f.code === 'static'));
-  assert.equal(bad.findings.filter(f => f.code === 'pop').length, 3);
+  assert.equal(bad.findings.filter(f => f.code === 'jump').length, 3);
+  assert.ok(bad.findings.some(f => f.code === 'no-tempo'));
+
+  const offbeat = path.join(dir, 'offbeat.mjs');
+  fs.writeFileSync(offbeat, `
+    import { scene } from ${lib};
+    export default scene({ width: 160, height: 90, duration: 6, fps: 24, tempo: 120, cuts: [1.1],
+      draw(ctx, t) { ctx.fillStyle = t < 1.1 ? '#e33' : '#36f'; ctx.fillRect(10, 10, 140, 70); } });`);
+  const off = await check(offbeat, { gpu: false });
+  assert.ok(off.findings.some(f => f.code === 'cut-off-grid'));
+  assert.ok(off.findings.some(f => f.code === 'flat-bar'));
 
   const moving = path.join(dir, 'moving.mjs');
   fs.writeFileSync(moving, `
     import { scene } from ${lib};
-    export default scene({ width: 160, height: 90, duration: 3, fps: 24,
-      draw(ctx, t) { ctx.fillStyle = '#fff'; ctx.fillRect(10 + t * 40, 20, 40, 40); } });`);
+    export default scene({ width: 160, height: 90, duration: 3, fps: 24, tempo: 120, draw(ctx, t) { ctx.fillStyle = '#fff'; ctx.fillRect(10 + t * 40, 20, 40, 40); } });`);
   const good = await check(moving, { gpu: false });
   assert.equal(good.ok, true);
-  assert.ok(good.stillShare < 0.05);
+  assert.equal(good.tempo, 120);
+  assert.ok(!good.findings.some(f => f.level !== 'note'));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

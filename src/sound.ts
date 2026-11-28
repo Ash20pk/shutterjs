@@ -1,27 +1,52 @@
-// Sound: effects synthesised from scratch, voice and music files mixed in, all the effects sent through a single reverb so they
-// sit together. Deterministic: the same spec always gives the same samples.
+// The score. A clip has a tempo and a key; its soundtrack is music written on that grid: an optional groove that
+// shutterjs plays for you, plus hits you place on the moments that matter, each one an instrument playing a note of
+// the key. Melodic hits feed a tempo-synced ping-pong echo. Voice and music files are mixed on top, and the groove
+// and music step back while someone is talking. Deterministic: the same spec always gives the same samples.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const SR = 48000;
+const TAU = Math.PI * 2;
 
-export type Sfx = 'pop' | 'tick' | 'click' | 'key' | 'whoosh' | 'thud' | 'rise' | 'chime' | 'blip' | 'swell';
+export type Instrument = 'kick' | 'snare' | 'clap' | 'hat' | 'open' | 'pluck' | 'bell' | 'bass' | 'stab' | 'riser';
 
-export const SFX_NAMES: readonly Sfx[] = ['pop', 'tick', 'click', 'key', 'whoosh', 'thud', 'rise', 'chime', 'blip', 'swell'];
+export const INSTRUMENTS: readonly Instrument[] = ['kick', 'snare', 'clap', 'hat', 'open', 'pluck', 'bell', 'bass', 'stab', 'riser'];
 
-export interface SoundEvent {
-  /** seconds */
-  at: number;
-  sound: Sfx;
-  /** 0 to 1; default 0.6 */
-  gain?: number;
+const PITCHED = new Set<Instrument>(['pluck', 'bell', 'bass', 'stab', 'riser']);
+const OCTAVE: Partial<Record<Instrument, number>> = { pluck: 5, bell: 5, bass: 2, stab: 4, riser: 3 };
+
+export interface Hit {
+  /** seconds; or give `beat` instead */
+  at?: number;
+  /** beats from the start of the clip (0 is the first downbeat); wins over `at` */
+  beat?: number;
+  play: Instrument;
+  /** scale degree in the key: 1 is the root, 8 the root an octave up, 0 and below go down. Pitched instruments only. */
+  note?: number;
+  /** shifts the instrument's usual octave */
+  octave?: number;
+  /** 0 to 1; default 0.7 */
+  vel?: number;
   /** -1 left to 1 right; default 0 */
   pan?: number;
-  /** length in seconds for whoosh, rise and swell */
-  dur?: number;
-  /** pitch multiplier; 2 is an octave up */
-  pitch?: number;
+  /** length in beats for bass, stab and riser (a riser ends on `at + len`); default 1, riser 4 */
+  len?: number;
+}
+
+export type GrooveStyle = 'pulse' | 'four' | 'half' | 'broken';
+
+export interface Groove {
+  style: GrooveStyle;
+  /** 0 to 1; default 0.5 */
+  gain?: number;
+  /** beats where the groove starts and stops; default the whole clip */
+  from?: number;
+  to?: number;
+  /** [fromBeat, toBeat] stretches where the groove drops out: a breath before a reveal */
+  rest?: [number, number][];
+  /** one scale degree per bar for the bass to follow; default 1 5 6 4 (major) or 1 6 3 7 (minor) */
+  chords?: number[];
 }
 
 export interface VoiceClip {
@@ -42,134 +67,341 @@ export interface MusicBed {
 }
 
 export interface SoundSpec {
-  events?: SoundEvent[];
+  /** beats per minute; default the scene's tempo, else 120 */
+  tempo?: number;
+  /** 'C', 'F#', 'Bb', 'Am', 'C#m'...; default 'C' */
+  key?: string;
+  /** a backing groove shutterjs plays on the grid */
+  groove?: GrooveStyle | Groove;
+  hits?: Hit[];
   voice?: VoiceClip[];
   music?: MusicBed;
-  /** how much reverb the effects get, 0 to 1; default 0.14 */
-  reverb?: number;
+  /** how much of the melodic hits goes to the ping-pong echo, 0 to 1; default 0.25 */
+  echo?: number;
 }
 
-// a small deterministic noise source
-function noise(seed: number): () => number {
-  let s = (seed * 2654435761) >>> 0 || 1;
+// ---------------------------------------------------------------------------------------------------- grid and key
+
+export interface Grid {
+  tempo: number;
+  /** seconds per beat */
+  spb: number;
+  /** seconds at beat n */
+  beat(n: number): number;
+  /** seconds at the start of bar n (bar 0 is the first), 4 beats to a bar */
+  bar(n: number): number;
+  /** the beat at time t (fractional) */
+  at(t: number): number;
+  /** t moved to the nearest 1/div of a beat */
+  snap(t: number, div?: number): number;
+}
+
+/** The clip's grid: where beats and bars fall in seconds. `offset` moves beat 0 later. */
+export function grid(tempo = 120, offset = 0): Grid {
+  if (!(tempo > 0)) throw new Error('tempo must be positive');
+  const spb = 60 / tempo;
+  return {
+    tempo, spb,
+    beat: n => offset + n * spb,
+    bar: n => offset + n * 4 * spb,
+    at: t => (t - offset) / spb,
+    snap: (t, div = 1) => offset + (Math.round(((t - offset) / spb) * div) / div) * spb,
+  };
+}
+
+const NOTE_NAMES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+const MINOR = [0, 2, 3, 5, 7, 8, 10];
+
+export interface Key {
+  root: number;
+  minor: boolean;
+  /** frequency of scale degree `degree` in octave `octave` */
+  freq(degree: number, octave: number): number;
+}
+
+export function parseKey(name = 'C'): Key {
+  const m = /^([A-Ga-g])([#b]?)(m|min|minor)?$/.exec(name.trim());
+  if (!m) throw new Error(`unknown key "${name}": use a note and an optional m, like "D", "F#m", "Bb"`);
+  const root = (NOTE_NAMES[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
+  const minor = !!m[3];
+  const scale = minor ? MINOR : MAJOR;
+  return {
+    root, minor,
+    freq(degree, octave) {
+      const d = Math.round(degree) - 1;
+      const step = ((d % 7) + 7) % 7;
+      const oct = Math.floor(d / 7);
+      const midi = 12 * (octave + 1 + oct) + root + scale[step];
+      return 440 * 2 ** ((midi - 69) / 12);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------- instruments
+
+function rng(seed: number): () => number {
+  let a = (seed * 0x9e3779b1) >>> 0 || 7;
   return () => {
-    s ^= s << 13;
-    s >>>= 0;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    s >>>= 0;
-    return (s / 4294967296) * 2 - 1;
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = a;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return (((x ^ (x >>> 14)) >>> 0) / 4294967296) * 2 - 1;
   };
 }
 
-const TAU = Math.PI * 2;
+type BiquadKind = 'lp' | 'hp' | 'bp';
 
-/** One effect as mono samples. */
-export function synth(e: SoundEvent, seed = 1): Float32Array {
-  const p = e.pitch ?? 1;
-  const rnd = noise(seed + 17);
-  const make = (seconds: number, f: (t: number, u: number, i: number) => number): Float32Array => {
-    const n = Math.max(1, Math.round(seconds * SR));
-    const out = new Float32Array(n);
-    for (let i = 0; i < n; i++) out[i] = f(i / SR, i / n, i);
-    // a few milliseconds of fade at both ends so nothing clicks
-    const edge = Math.min(n >> 1, 96);
-    for (let i = 0; i < edge; i++) {
-      out[i] *= i / edge;
-      out[n - 1 - i] *= i / edge;
+/** RBJ biquad, fixed corner, in place. */
+function biquad(x: Float32Array, kind: BiquadKind, f: number, q = 0.707): Float32Array {
+  const w = (TAU * Math.min(f, SR * 0.45)) / SR;
+  const cs = Math.cos(w);
+  const al = Math.sin(w) / (2 * q);
+  let b0: number, b1: number, b2: number;
+  if (kind === 'lp') [b0, b1, b2] = [(1 - cs) / 2, 1 - cs, (1 - cs) / 2];
+  else if (kind === 'hp') [b0, b1, b2] = [(1 + cs) / 2, -(1 + cs), (1 + cs) / 2];
+  else [b0, b1, b2] = [al, 0, -al];
+  const a0 = 1 + al;
+  const a1 = -2 * cs;
+  const a2 = 1 - al;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const x0 = x[i];
+    const y0 = (b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+    x2 = x1; x1 = x0; y2 = y1; y1 = y0;
+    x[i] = y0;
+  }
+  return x;
+}
+
+/** A ladder-ish low-pass whose cutoff follows `cut(u)` (u = 0..1 through the sound), in place. */
+function sweepLow(x: Float32Array, cut: (u: number) => number): Float32Array {
+  let a = 0, b = 0;
+  for (let i = 0; i < x.length; i++) {
+    const g = 1 - Math.exp((-TAU * Math.min(cut(i / x.length), SR * 0.4)) / SR);
+    a += g * (x[i] - a);
+    b += g * (a - b);
+    x[i] = b;
+  }
+  return x;
+}
+
+const buf = (seconds: number) => new Float32Array(Math.max(1, Math.round(seconds * SR)));
+
+function fadeEdges(x: Float32Array, ms = 2): Float32Array {
+  const n = Math.min(x.length >> 1, Math.round((ms / 1000) * SR));
+  for (let i = 0; i < n; i++) {
+    x[i] *= i / n;
+    x[x.length - 1 - i] *= i / n;
+  }
+  return x;
+}
+
+/** A band-limited-enough sawtooth: PolyBLEP. */
+function saw(x: Float32Array, freq: (t: number) => number, gain = 1, phase0 = 0): void {
+  let ph = phase0;
+  for (let i = 0; i < x.length; i++) {
+    const dt = freq(i / SR) / SR;
+    ph += dt;
+    if (ph >= 1) ph -= 1;
+    let v = 2 * ph - 1;
+    if (ph < dt) { const k = ph / dt; v -= k + k - k * k - 1; }
+    else if (ph > 1 - dt) { const k = (ph - 1) / dt; v -= k * k + k + k + 1; }
+    x[i] += v * gain;
+  }
+}
+
+/** One instrument hit as mono samples. `f` is the note's frequency for pitched instruments, `spb` seconds per beat. */
+export interface VoiceOptions {
+  /** the note's frequency, Hz */
+  f?: number;
+  vel?: number;
+  /** beats */
+  len?: number;
+  /** seconds per beat */
+  spb?: number;
+  seed?: number;
+  /** stab only: the chord's third and fifth as ratios of f */
+  third?: number;
+  fifth?: number;
+}
+
+export function voice(play: Instrument, o: VoiceOptions = {}): Float32Array {
+  const vel = o.vel ?? 0.7;
+  const spb = o.spb ?? 0.5;
+  const f = o.f ?? 220;
+  const r = rng((o.seed ?? 1) * 31 + INSTRUMENTS.indexOf(play));
+  switch (play) {
+    case 'kick': {
+      const x = buf(0.42);
+      let ph = 0;
+      for (let i = 0; i < x.length; i++) {
+        const t = i / SR;
+        ph += (TAU * (46 + 120 * Math.exp(-t * 32))) / SR;
+        x[i] = Math.sin(ph) * Math.exp(-t * 7) + (t < 0.004 ? r() * 0.35 * (1 - t / 0.004) : 0);
+      }
+      for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * 1.6) * vel;
+      return fadeEdges(x, 1);
     }
-    return out;
-  };
-  // sine with a frequency that glides: integrate the phase
-  const glide = (seconds: number, f0: number, f1: number, env: (u: number) => number, curve = 1): Float32Array => {
-    let ph = 0;
-    return make(seconds, (_t, u) => {
-      ph += (TAU * (f0 + (f1 - f0) * u ** curve) * p) / SR;
-      return Math.sin(ph) * env(u);
-    });
-  };
-  // noise through a state-variable band-pass whose centre moves
-  const swept = (seconds: number, f0: number, f1: number, q: number, env: (u: number) => number): Float32Array => {
-    let low = 0;
-    let band = 0;
-    return make(seconds, (_t, u) => {
-      const f = 2 * Math.sin((Math.PI * Math.min(0.24 * SR, (f0 + (f1 - f0) * u) * p)) / SR);
-      low += f * band;
-      const high = rnd() - low - q * band;
-      band += f * high;
-      return band * env(u);
-    });
-  };
-  switch (e.sound) {
-    case 'pop':
-      return glide(0.11, 620, 190, u => Math.exp(-u * 5) * 0.9, 0.5);
-    case 'blip':
-      return glide(0.07, 880, 880, u => Math.exp(-u * 3.5) * 0.6);
-    case 'thud': {
-      const body = glide(0.26, 110, 42, u => Math.exp(-u * 4.5), 0.6);
-      const hit = swept(0.03, 900, 300, 0.9, u => (1 - u) * 0.5);
-      for (let i = 0; i < hit.length; i++) body[i] += hit[i];
-      return body;
+    case 'snare': {
+      const tone = buf(0.24);
+      const nz = buf(0.24);
+      for (let i = 0; i < nz.length; i++) nz[i] = r();
+      biquad(nz, 'hp', 1400);
+      for (let i = 0; i < tone.length; i++) {
+        const t = i / SR;
+        tone[i] = Math.sin(TAU * 185 * t) * Math.exp(-t * 28) * 0.55 + nz[i] * Math.exp(-t * 15) * 0.8;
+        tone[i] *= vel;
+      }
+      return fadeEdges(tone, 1);
     }
-    case 'tick':
-      return swept(0.022, 5200, 4200, 0.5, u => Math.exp(-u * 6) * 0.9);
-    case 'key':
-      return swept(0.03, 2600 + rnd() * 700, 1900, 0.7, u => Math.exp(-u * 7) * 0.8);
-    case 'click': {
-      const down = swept(0.014, 3400, 2400, 0.6, u => Math.exp(-u * 5));
-      const out = new Float32Array(Math.round(0.07 * SR));
-      out.set(down, 0);
-      const up = swept(0.012, 4200, 3000, 0.6, u => Math.exp(-u * 5) * 0.55);
-      out.set(up, Math.round(0.05 * SR));
-      return out;
+    case 'clap': {
+      const x = buf(0.3);
+      for (let i = 0; i < x.length; i++) x[i] = r();
+      biquad(x, 'bp', 1150, 1.1);
+      for (let i = 0; i < x.length; i++) {
+        const t = i / SR;
+        let e = 0;
+        for (const s of [0, 0.011, 0.023]) if (t >= s) e = Math.max(e, Math.exp(-(t - s) * 190));
+        if (t >= 0.031) e = Math.max(e, 0.85 * Math.exp(-(t - 0.031) * 21));
+        x[i] *= e * vel * 2.2;
+      }
+      return fadeEdges(x, 1);
     }
-    case 'whoosh':
-      return swept(e.dur ?? 0.38, 500, 3200, 0.55, u => Math.sin(Math.PI * u) ** 1.6 * 0.9);
-    case 'swell':
-      return swept(e.dur ?? 0.9, 300, 1800, 0.35, u => u ** 2.2 * (u > 0.94 ? (1 - u) / 0.06 : 1));
-    case 'rise': {
-      const a = glide(e.dur ?? 0.55, 260, 780, u => Math.sin(Math.PI * u ** 0.8) * 0.45, 1.6);
-      const b = glide(e.dur ?? 0.55, 390, 1170, u => Math.sin(Math.PI * u ** 0.8) * 0.22, 1.6);
-      for (let i = 0; i < a.length; i++) a[i] += b[i];
-      return a;
+    case 'hat':
+    case 'open': {
+      const x = buf(play === 'hat' ? 0.07 : 0.4);
+      for (let i = 0; i < x.length; i++) x[i] = r();
+      biquad(x, 'hp', 7200, 0.9);
+      const d = play === 'hat' ? 65 : 8;
+      for (let i = 0; i < x.length; i++) x[i] *= Math.exp(-(i / SR) * d) * vel * 0.9;
+      return fadeEdges(x, 1);
     }
-    case 'chime': {
-      const partials: [number, number, number][] = [[880, 0.5, 3.2], [1320, 0.28, 4.2], [2640, 0.1, 6.5], [1760, 0.12, 5]];
-      return make(1.1, (t, u) => {
-        let v = 0;
-        for (const [f, g, d] of partials) v += Math.sin(TAU * f * p * t) * g * Math.exp(-u * d);
-        return v;
-      });
+    case 'pluck': {
+      // Karplus-Strong: a burst of noise in a delay line the length of one period, averaged on every pass
+      const x = buf(Math.min(1.6, Math.max(0.35, (o.len ?? 1) * spb * 2)));
+      const n = Math.max(2, Math.round(SR / f));
+      const line = new Float32Array(n);
+      let lp = 0;
+      for (let i = 0; i < n; i++) line[i] = lp = lp * 0.55 + r() * 0.45;
+      for (let i = 0, k = 0; i < x.length; i++, k = (k + 1) % n) {
+        const next = line[(k + 1) % n];
+        const y = line[k];
+        x[i] = y;
+        line[k] = 0.4985 * (y + next);
+      }
+      for (let i = 0; i < x.length; i++) x[i] *= vel * 1.6 * (i > x.length - 480 ? (x.length - i) / 480 : 1);
+      return biquad(fadeEdges(x, 1), 'hp', 90);
+    }
+    case 'bell': {
+      // two-operator FM: a modulator at 3.5x the note, its depth falling, gives the struck-metal partials
+      const x = buf(1.8);
+      for (let i = 0; i < x.length; i++) {
+        const t = i / SR;
+        const idx = 3.2 * Math.exp(-t * 5);
+        x[i] = Math.sin(TAU * f * t + idx * Math.sin(TAU * f * 3.5 * t)) * Math.exp(-t * 2.4) * vel * 0.55;
+      }
+      return fadeEdges(x, 3);
+    }
+    case 'bass': {
+      const hold = (o.len ?? 1) * spb;
+      const x = buf(hold + 0.08);
+      saw(x, () => f, 0.5);
+      saw(x, () => f * 1.004, 0.5, 0.3);
+      sweepLow(x, u => 220 + 1600 * Math.exp(-u * hold * 9));
+      for (let i = 0; i < x.length; i++) {
+        const t = i / SR;
+        const env = Math.min(1, t / 0.004) * (t > hold ? Math.max(0, 1 - (t - hold) / 0.08) : 1);
+        x[i] = Math.tanh(x[i] * 2.2 * env) * vel * 0.75;
+      }
+      return fadeEdges(x, 1);
+    }
+    case 'stab': {
+      // a triad on the degree: root, third and fifth of the scale, two detuned saws each
+      const hold = Math.min(0.6, (o.len ?? 1) * spb);
+      const x = buf(hold + 0.25);
+      const ratios = [1, o.third ?? 1.26, o.fifth ?? 1.498];
+      for (const k of ratios) {
+        saw(x, () => f * k * 0.997, 0.18);
+        saw(x, () => f * k * 1.003, 0.18, 0.5);
+      }
+      sweepLow(x, u => 500 + 4200 * Math.exp(-u * 6));
+      for (let i = 0; i < x.length; i++) {
+        const t = i / SR;
+        x[i] *= Math.min(1, t / 0.003) * (t > hold ? Math.exp(-(t - hold) * 18) : 1) * vel;
+      }
+      return fadeEdges(x, 1);
+    }
+    case 'riser': {
+      // three detuned saws climbing an octave while the filter opens: arrives on its last sample
+      const dur = (o.len ?? 4) * spb;
+      const x = buf(dur);
+      const fr = (t: number) => f * 2 ** (t / dur) ** 2;
+      saw(x, t => fr(t) * 0.993, 0.3);
+      saw(x, t => fr(t), 0.3, 0.33);
+      saw(x, t => fr(t) * 1.007, 0.3, 0.66);
+      sweepLow(x, u => 300 + 7000 * u ** 2.5);
+      for (let i = 0; i < x.length; i++) x[i] *= (i / x.length) ** 1.8 * vel;
+      return fadeEdges(x, 4);
     }
   }
 }
 
-// The reverb: four combs into two all-passes (a plain Schroeder reverb), short and dark.
-function reverbTail(dry: Float32Array): Float32Array {
-  const out = new Float32Array(dry.length);
-  for (const [ms, fb] of [[29.7, 0.74], [37.1, 0.72], [41.1, 0.7], [43.7, 0.69]] as const) {
-    const d = Math.round((ms / 1000) * SR);
-    const buf = new Float32Array(d);
-    let lp = 0;
-    for (let i = 0, k = 0; i < dry.length; i++, k = (k + 1) % d) {
-      const y = buf[k];
-      lp = y * 0.6 + lp * 0.4; // damp the highs on each pass
-      buf[k] = dry[i] + lp * fb;
-      out[i] += y * 0.25;
-    }
-  }
-  for (const ms of [5, 1.7]) {
-    const d = Math.round((ms / 1000) * SR);
-    const buf = new Float32Array(d);
-    for (let i = 0, k = 0; i < out.length; i++, k = (k + 1) % d) {
-      const b = buf[k];
-      const x = out[i];
-      buf[k] = x + b * 0.5;
-      out[i] = b - x * 0.5;
+// ---------------------------------------------------------------------------------------------------- the groove
+
+const PATTERNS: Record<GrooveStyle, Record<string, number[]>> = {
+  // sixteenth steps in a bar; bass steps are where the bass note starts
+  pulse: { kick: [0, 4, 8, 12], hat: [2, 6, 10, 14], bass: [0, 8] },
+  four: { kick: [0, 4, 8, 12], clap: [4, 12], hat: [2, 6, 10], open: [14], bass: [2, 6, 10, 14] },
+  half: { kick: [0, 10], snare: [8], hat: [0, 2, 4, 6, 8, 10, 12, 14], bass: [0] },
+  broken: { kick: [0, 7, 10], snare: [4, 12], hat: [0, 2, 3, 6, 8, 11, 14], bass: [0, 7, 10] },
+};
+const BASS_LEN: Record<GrooveStyle, number> = { pulse: 1.8, four: 0.45, half: 3.5, broken: 0.6 };
+const LEVEL: Record<string, number> = { kick: 0.85, snare: 0.55, clap: 0.5, hat: 0.3, open: 0.2, bass: 0.6 };
+
+/** The hits the groove plays, on the grid, with times in seconds. */
+export function grooveHits(spec: SoundSpec, duration: number): (Hit & { at: number; vel: number })[] {
+  const g0 = spec.groove;
+  if (!g0) return [];
+  const g: Groove = typeof g0 === 'string' ? { style: g0 } : g0;
+  const pat = PATTERNS[g.style];
+  if (!pat) throw new Error(`unknown groove "${g.style}": use pulse, four, half or broken`);
+  const grd = grid(spec.tempo ?? 120);
+  const key = parseKey(spec.key);
+  const chords = g.chords ?? (key.minor ? [1, 6, 3, 7] : [1, 5, 6, 4]);
+  const from = g.from ?? 0;
+  const to = Math.min(g.to ?? Infinity, grd.at(duration));
+  const gain = g.gain ?? 0.5;
+  const out: (Hit & { at: number; vel: number })[] = [];
+  const bars = Math.ceil(to / 4);
+  for (let b = 0; b < bars; b++) {
+    for (const [play, steps] of Object.entries(pat)) {
+      for (const s of steps) {
+        const beat = b * 4 + s / 4;
+        if (beat < from || beat >= to) continue;
+        if (g.rest?.some(([a, z]) => beat >= a && beat < z)) continue;
+        // a little life: off-beat hats softer than on-beat ones, deterministic
+        const accent = play === 'hat' ? (s % 4 === 2 ? 1 : 0.7) : 1;
+        const len = play === 'bass' ? Math.min(BASS_LEN[g.style], to - beat) : undefined;
+        out.push({ at: grd.beat(beat), play: play as Instrument, vel: LEVEL[play] * accent * gain * 2, note: chords[b % chords.length], len });
+      }
     }
   }
   return out;
 }
+
+/** Every onset in the score, in seconds: the hits and the groove's kicks and snares. For checks. */
+export function scoreOnsets(spec: SoundSpec, duration: number): number[] {
+  const grd = grid(spec.tempo ?? 120);
+  const hits = (spec.hits ?? []).map(h => hitTime(h, grd) + (h.play === 'riser' ? (h.len ?? 4) * grd.spb : 0));
+  const groove = grooveHits(spec, duration).filter(h => h.play === 'kick' || h.play === 'snare' || h.play === 'clap').map(h => h.at);
+  return [...hits, ...groove].sort((a, b) => a - b);
+}
+
+const hitTime = (h: Hit, g: Grid) => (h.beat !== undefined ? g.beat(h.beat) : (h.at ?? 0));
+
+// ---------------------------------------------------------------------------------------------------- mixing
 
 function decode(file: string, from = 0): [Float32Array, Float32Array] {
   const args = ['-v', 'error'];
@@ -188,74 +420,157 @@ function decode(file: string, from = 0): [Float32Array, Float32Array] {
   return [l, rr];
 }
 
+class Bus {
+  L: Float32Array;
+  R: Float32Array;
+  constructor(public n: number) {
+    this.L = new Float32Array(n);
+    this.R = new Float32Array(n);
+  }
+  put(s: Float32Array, at: number, gain: number, pan = 0): void {
+    const p = Math.max(-1, Math.min(1, pan));
+    const gl = gain * Math.cos(((p + 1) * Math.PI) / 4) * Math.SQRT2;
+    const gr = gain * Math.sin(((p + 1) * Math.PI) / 4) * Math.SQRT2;
+    const o = Math.round(at * SR);
+    for (let i = Math.max(0, -o); i < s.length && o + i < this.n; i++) {
+      this.L[o + i] += s[i] * gl;
+      this.R[o + i] += s[i] * gr;
+    }
+  }
+}
+
+/** Ping-pong echo at a dotted eighth, darker on every repeat. */
+function pingPong(send: Float32Array, spb: number, fb = 0.42): [Float32Array, Float32Array] {
+  const d = Math.max(1, Math.round(0.75 * spb * SR));
+  const L = new Float32Array(send.length);
+  const R = new Float32Array(send.length);
+  let lpL = 0, lpR = 0;
+  for (let i = 0; i < send.length; i++) {
+    const fromR = i >= d ? R[i - d] : 0;
+    const fromL = i >= d ? L[i - d] : 0;
+    lpL += 0.45 * (send[i] + fromR * fb - lpL);
+    lpR += 0.45 * (fromL - lpR);
+    L[i] = lpL;
+    R[i] = lpR;
+  }
+  // the first repeat is on the left, the next on the right: the dry signal is not in these buffers
+  const outL = new Float32Array(send.length);
+  const outR = new Float32Array(send.length);
+  for (let i = d; i < send.length; i++) {
+    outL[i] = L[i - d];
+    outR[i] = R[i - d];
+  }
+  return [outL, outR];
+}
+
 /** Mix a soundtrack of `duration` seconds. Returns interleaved stereo float samples at 48 kHz. */
 export function mix(spec: SoundSpec, duration: number, cwd = '.'): Float32Array {
   const n = Math.max(1, Math.round(duration * SR));
-  const L = new Float32Array(n);
-  const R = new Float32Array(n);
-  const add = (l: Float32Array, r: Float32Array, at: number, gl: number, gr: number) => {
-    const o = Math.round(at * SR);
-    for (let i = Math.max(0, -o); i < l.length && o + i < n; i++) {
-      L[o + i] += l[i] * gl;
-      R[o + i] += r[i] * gr;
+  const g = grid(spec.tempo ?? 120);
+  const key = parseKey(spec.key);
+  const make = (h: Hit, seed: number) => {
+    const pitched = PITCHED.has(h.play);
+    const oct = (OCTAVE[h.play] ?? 4) + (h.octave ?? 0);
+    const f = pitched ? key.freq(h.note ?? 1, oct) : undefined;
+    const o: VoiceOptions = { f, vel: h.vel ?? 0.7, len: h.len, spb: g.spb, seed };
+    if (h.play === 'stab' && f) {
+      o.third = key.freq((h.note ?? 1) + 2, oct) / f;
+      o.fifth = key.freq((h.note ?? 1) + 4, oct) / f;
     }
+    return voice(h.play, o);
   };
 
-  // effects: dry into the mix, a mono send into the reverb
-  const send = new Float32Array(n);
-  (spec.events ?? []).forEach((e, i) => {
-    const s = synth(e, i + 1);
-    const g = e.gain ?? 0.6;
-    const pan = Math.max(-1, Math.min(1, e.pan ?? 0));
-    add(s, s, e.at, g * Math.cos(((pan + 1) * Math.PI) / 4) * 1.414, g * Math.sin(((pan + 1) * Math.PI) / 4) * 1.414);
-    const o = Math.round(e.at * SR);
-    for (let k = Math.max(0, -o); k < s.length && o + k < n; k++) send[o + k] += s[k] * g;
-  });
-  const wet = spec.reverb ?? 0.14;
-  if (wet > 0 && spec.events?.length) {
-    const rv = reverbTail(send);
+  // the groove, with the kick pushing everything else in it down for a moment
+  const groove = new Bus(n);
+  const ghits = grooveHits(spec, duration);
+  ghits.forEach((h, i) => groove.put(make(h, 1000 + i), h.at, 1, h.play === 'hat' || h.play === 'open' ? (i % 2 ? 0.25 : -0.25) : 0));
+  const kicks = ghits.filter(h => h.play === 'kick').map(h => Math.round(h.at * SR));
+  if (kicks.length) {
+    const pump = new Float32Array(n).fill(1);
+    for (const k of kicks) for (let i = 0; i < 0.18 * SR && k + i < n; i++) if (k + i >= 0) pump[k + i] = Math.min(pump[k + i], 1 - 0.35 * Math.exp((-i / SR) * 14));
+    // the kick itself must not duck: put kicks back after
+    const kickBus = new Bus(n);
+    ghits.forEach((h, i) => { if (h.play === 'kick') kickBus.put(make(h, 1000 + i), h.at, 1); });
     for (let i = 0; i < n; i++) {
-      L[i] += rv[i] * wet;
-      R[i] += rv[Math.max(0, i - 211)] * wet; // a few ms apart, for width
+      groove.L[i] = (groove.L[i] - kickBus.L[i]) * pump[i] + kickBus.L[i];
+      groove.R[i] = (groove.R[i] - kickBus.R[i]) * pump[i] + kickBus.R[i];
     }
   }
 
-  // voice, and its loudness over time for ducking the music
+  // the hits, and a send of the pitched and clap ones to the echo
+  const hits = new Bus(n);
+  const send = new Float32Array(n);
+  (spec.hits ?? []).forEach((h, i) => {
+    const at = hitTime(h, g); // a riser starts here and lands len beats later
+    const s = make(h, i + 1);
+    hits.put(s, at, 1, h.pan ?? 0);
+    if ((PITCHED.has(h.play) && h.play !== 'bass') || h.play === 'clap') {
+      const o = Math.round(at * SR);
+      for (let k = Math.max(0, -o); k < s.length && o + k < n; k++) send[o + k] += s[k];
+    }
+  });
+  const wet = spec.echo ?? 0.25;
+  if (wet > 0) {
+    const [eL, eR] = pingPong(send, g.spb);
+    for (let i = 0; i < n; i++) {
+      hits.L[i] += eL[i] * wet;
+      hits.R[i] += eR[i] * wet;
+    }
+  }
+
+  // voice, and how loud it is over time, for stepping the groove and music back
+  const out = new Bus(n);
   const env = new Float32Array(n);
   for (const v of spec.voice ?? []) {
     const [l, r] = decode(path.resolve(cwd, v.file));
-    add(l, r, v.at, v.gain ?? 1, v.gain ?? 1);
     const o = Math.round(v.at * SR);
-    for (let i = 0; i < l.length && o + i < n; i++) if (o + i >= 0) env[o + i] = Math.max(env[o + i], Math.abs(l[i]) + Math.abs(r[i]));
+    for (let i = 0; i < l.length && o + i < n; i++) {
+      if (o + i < 0) continue;
+      out.L[o + i] += l[i] * (v.gain ?? 1);
+      out.R[o + i] += r[i] * (v.gain ?? 1);
+      env[o + i] = Math.max(env[o + i], Math.abs(l[i]) + Math.abs(r[i]));
+    }
   }
-
-  if (spec.music) {
-    const [l, r] = decode(path.resolve(cwd, spec.music.file), spec.music.from ?? 0);
-    const g = spec.music.gain ?? 0.25;
-    const duck = spec.music.duck ?? 0.6;
-    const up = Math.exp(-1 / (0.02 * SR));
-    const down = Math.exp(-1 / (0.35 * SR));
-    const fade = Math.round(0.6 * SR);
-    let follow = 0;
-    for (let i = 0; i < n && i < l.length; i++) {
+  const under = new Float32Array(n);
+  {
+    const att = Math.exp(-1 / (0.015 * SR));
+    const rel = Math.exp(-1 / (0.4 * SR));
+    let fl = 0;
+    for (let i = 0; i < n; i++) {
       const x = Math.min(1, env[i] * 6);
-      follow = x > follow ? x + (follow - x) * up : x + (follow - x) * down;
-      const k = g * (1 - duck * follow) * Math.min(1, i / (0.05 * SR), (n - i) / fade);
-      L[i] += l[i] * k;
-      R[i] += r[i] * k;
+      fl = x > fl ? x + (fl - x) * att : x + (fl - x) * rel;
+      under[i] = fl;
     }
   }
 
-  // bring the peak under full scale, then round off anything a transient still pushes over
-  let peak = 0;
-  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
-  const norm = peak > 0.89 ? 0.89 / peak : 1;
-  const out = new Float32Array(n * 2);
+  const music = spec.music ? decode(path.resolve(cwd, spec.music.file), spec.music.from ?? 0) : null;
+  const mg = spec.music?.gain ?? 0.25;
+  const md = spec.music?.duck ?? 0.6;
+  const tail = Math.round(0.6 * SR);
   for (let i = 0; i < n; i++) {
-    out[2 * i] = Math.tanh(L[i] * norm * 1.05) / 1.05;
-    out[2 * i + 1] = Math.tanh(R[i] * norm * 1.05) / 1.05;
+    const back = 1 - 0.55 * under[i];
+    out.L[i] += groove.L[i] * back + hits.L[i] * (1 - 0.35 * under[i]);
+    out.R[i] += groove.R[i] * back + hits.R[i] * (1 - 0.35 * under[i]);
+    if (music && i < music[0].length) {
+      const k = mg * (1 - md * under[i]) * Math.min(1, i / (0.05 * SR), (n - i) / tail);
+      out.L[i] += music[0][i] * k;
+      out.R[i] += music[1][i] * k;
+    }
   }
-  return out;
+
+  // master: bring the peak to just under full scale, a gentle knee for whatever still pokes over
+  let peak = 0;
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out.L[i]), Math.abs(out.R[i]));
+  const norm = peak > 0.79 ? 0.79 / peak : 1;
+  const knee = (x: number) => (Math.abs(x) < 0.7 ? x : Math.sign(x) * (0.7 + 0.15 * Math.tanh((Math.abs(x) - 0.7) / 0.15)));
+  const pcm = new Float32Array(n * 2);
+  const fade = Math.min(n, Math.round(0.01 * SR));
+  for (let i = 0; i < n; i++) {
+    const e = Math.min(1, (n - 1 - i) / fade);
+    pcm[2 * i] = knee(out.L[i] * norm) * e;
+    pcm[2 * i + 1] = knee(out.R[i] * norm) * e;
+  }
+  return pcm;
 }
 
 /** Write the soundtrack as a 16-bit stereo WAV. */
@@ -281,7 +596,9 @@ export function writeSoundtrack(spec: SoundSpec, duration: number, file: string,
   return out;
 }
 
-export const hasSound = (s?: SoundSpec): s is SoundSpec => !!s && !!(s.events?.length || s.voice?.length || s.music);
+export const hasSound = (s?: SoundSpec): s is SoundSpec => !!s && !!(s.hits?.length || s.groove || s.voice?.length || s.music);
+
+// ---------------------------------------------------------------------------------------------------- voice-over
 
 export interface VoiceLine extends VoiceClip {
   index: number;
@@ -304,13 +621,14 @@ export function audioDuration(file: string): number {
 }
 
 /**
- * Lay voice-over lines end to end: one audio file per line, each starting `gap` seconds after the last one ends.
- * Use the times it returns to place the pictures, so the cut follows the voice instead of guessing at it.
+ * Lay voice-over lines out: one audio file per line. Without a grid each starts `gap` seconds after the last one ends.
+ * With `grid`, each line starts on the next beat (or 1/div of a beat) after that, so the voice sits on the music.
  */
-export function voiceTrack(files: readonly string[], o: { start?: number; gap?: number; gain?: number } = {}): VoiceTrack {
+export function voiceTrack(files: readonly string[], o: { start?: number; gap?: number; gain?: number; grid?: Grid; div?: number } = {}): VoiceTrack {
   let at = o.start ?? 0.3;
   const clips = files.map((file, index) => {
     const duration = audioDuration(file);
+    if (o.grid) at = Math.max(at, o.grid.beat(Math.ceil(o.grid.at(at) * (o.div ?? 1) - 1e-6) / (o.div ?? 1)));
     const c: VoiceLine = { index, file, at, duration, end: at + duration, gain: o.gain };
     at = c.end + (o.gap ?? 0.25);
     return c;

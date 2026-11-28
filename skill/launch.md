@@ -11,22 +11,24 @@ three seconds, and the last frame has to hold the name and the address long enou
 
 ## Structures by length
 
-Pick one and fill it in the storyboard. Times are starts.
+Pick one and fill in the bar chart. Bars are 4 beats; at 96 bpm a bar is 2.5 s, at 120 bpm 2 s.
 
-**10 to 15 seconds: one feature, one action.** The default.
+**4 to 6 bars: one feature, one action.** The default.
 
-| time | moment |
-|---|---|
-| 0.0 | Hook: the outcome as a line of type, or the result already on screen |
-| 2.5 | The product arrives; one action (type, press, drag) |
-| 5.0 | The result lands; push in on it |
-| 8.0 | End card: name, line, call to action, address. Hold 2 seconds or more |
+| bar | picture | score |
+|---|---|---|
+| 1 | Hook: the outcome as a line of type, or the result already on screen | bare: a stab, an arpeggio |
+| 2 | The product arrives; one action (type, press, drag) on a beat | groove enters |
+| 3 | The result lands; push in on it | bell on the result; rest the last half bar, riser |
+| 4 | End card: name, line, call to action, address | kick + stab on the downbeat, parts a beat apart |
 
-**20 to 30 seconds: three features.** Hook, then three product moments of 5 to 6 seconds each, each with its own
-short label, then the end card. Give every moment the same shape (label arrives, action, result) so the rhythm holds.
+**10 to 14 bars: three features.** Hook bar, then three product moments of two bars each, each with its own short
+label, then the end card. Give every moment the same shape (label on beat 1, action on beat 3, result on the next
+downbeat) so the pattern is felt; change the groove's chord or style for the last one.
 
-**45 to 60 seconds: a story.** Problem (the old way, 8 s), turn (the product arrives, 4 s), three moments (10 s
-each), proof (a number, a quote, logos, 5 s), end card. Usually wants a voice-over: see `sound.md`.
+**20 to 28 bars: a story.** Problem (the old way, 4 bars, groove in `half`), turn (the product arrives, 2 bars,
+groove switches to `pulse` or `four`), three moments (4 bars each), proof (a number, a quote, logos, 2 bars), end
+card. Usually wants a voice-over: see `score.md`.
 
 ## Hooks that work for a launch
 
@@ -142,7 +144,7 @@ missing, ask, or leave that part out. Never invent a URL.
 - **The pointer drives it.** The press and the reaction share a time. The pointer is on the control when it changes,
   and leaves afterwards. A result that happens while the pointer is elsewhere reads as a glitch.
 - **Label sparingly.** At most one short line on screen with the product at a time, three to five words.
-- **Works muted.** Every moment must be clear from the picture alone; sound is polish (see `sound.md`).
+- **Works muted.** Every moment must be clear from the picture alone; the score is the lift (see `score.md`).
 - **Real claims only.** Numbers, customer names and quotes come from the user. Do not make up proof.
 
 ## Deliverables

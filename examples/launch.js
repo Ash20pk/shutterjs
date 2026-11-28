@@ -1,9 +1,9 @@
 // A 10 second launch video for a made-up app, in three shapes from one file:
 //   npx shutter render examples/launch.js --out launch.mp4 --format all     (tall, wide and square)
-// The hook is a headline that arrives word by word, the product is a rebuilt phone UI, a pointer's press sets off the rest,
-// the camera pushes in on the result, and the end card says where to go. Sounds sit on the same times as the pictures.
+// Written on a 96 bpm grid, so a bar is 2.5 seconds: a one-bar hook, two bars of product, a one-bar end card.
+// Every moment is a beat number, and the score (a groove plus hits in F major) reads the same numbers.
 import {
-  scene, timeline, brand, backdrop, glow, headline, endCard, pill,
+  scene, timeline, grid, brand, backdrop, glow, headline, endCard, pill,
   enter, pose, pulse, pointer, drawPointer, ripple, shake, counter, typed, tickOn, progress, ease,
   ui, layout,
 } from 'shutterjs';
@@ -18,10 +18,16 @@ const PEOPLE = [
 ];
 const AMOUNT = '84.00';
 
-// times inside the app shot; pictures and sounds both read these
-const TYPE = 0.55; // typing starts
-const PRESS = 2.2; // the pointer presses Split
-const PUSH = [3.0, 3.9]; // the push in on the result
+const TEMPO = 96;
+const g = grid(TEMPO);
+const b = n => g.beat(n); // beats to seconds
+
+// beats inside the app shot; pictures and score both read these
+const TYPE = 1; // typing starts
+const STEP = 0.25; // a sixteenth: one typed character, one row landing
+const PRESS = 3.5; // the pointer presses Split, on the 'and' of beat 4
+const ROW = i => PRESS + STEP * (i + 1); // each person's share lands
+const PUSH = [5, 6.5]; // the push in on the result
 
 // the phone is designed once at 660 x 1240 and placed per format
 const PW = 660;
@@ -50,10 +56,10 @@ export default ({ width: W, height: H, safe, wide, pick }) => {
   const pivot = { x: wide ? P.x + (PW * k) / 2 : result.x + result.w / 2, y: result.y + result.h / 2 };
   const ZOOM = pick({ tall: 1.4, wide: 1.16, square: 1.5 });
   const STOPS = [
-    { at: 1.2, x: pick({ tall: W * 0.86, wide: W * 0.94, square: W * 0.9 }), y: H * 0.88 },
-    { at: PRESS, ...BTN, press: true },
+    { at: b(2), x: pick({ tall: W * 0.86, wide: W * 0.94, square: W * 0.9 }), y: H * 0.88 },
+    { at: b(PRESS), ...BTN, press: true },
   ];
-  const push = t => ease.inOutCubic(progress(t, PUSH[0], PUSH[1]));
+  const push = t => ease.inOutCubic(progress(t, b(PUSH[0]), b(PUSH[1])));
 
   function hook(ctx, t) {
     const box = { x: safe.x, y: safe.y + safe.h * pick({ tall: 0.24, wide: 0.16, square: 0.18 }), w: safe.w, h: safe.h * 0.34 };
@@ -61,7 +67,7 @@ export default ({ width: W, height: H, safe, wide, pick }) => {
     const y = h.rect.y + h.rect.h + pick({ tall: 110, wide: 90, square: 80 });
     PEOPLE.forEach((p, i) => {
       const r = { x: W / 2 - 200 + i * 140, y, w: 120, h: 120 };
-      pose(ctx, enter.pop({ at: 1.3 + i * 0.1 })(t), r.x + 60, r.y + 60, () => ui.avatar(ctx, r, p.initials, { fill: p.fill, theme: app }));
+      pose(ctx, enter.pop({ at: b(2 + i * STEP) })(t), r.x + 60, r.y + 60, () => ui.avatar(ctx, r, p.initials, { fill: p.fill, theme: app }));
     });
   }
 
@@ -69,11 +75,11 @@ export default ({ width: W, height: H, safe, wide, pick }) => {
     const screen = ui.phone(ctx, { x: 0, y: 0, w: PW, h: PH }, { screen: app.bg });
     ui.clip(ctx, screen, 70, () => {
       ui.label(ctx, R.title, 'Dinner', { size: 52, weight: 700, theme: app });
-      const value = typed(AMOUNT, tf, TYPE, 8);
-      ui.field(ctx, R.field, value && '$ ' + value, { placeholder: 'Amount', focus: progress(t, TYPE - 0.2, TYPE), caret: tf < PRESS ? tf : undefined, size: 44, theme: app });
+      const value = typed(AMOUNT, tf, b(TYPE), 1 / b(STEP));
+      ui.field(ctx, R.field, value && '$ ' + value, { placeholder: 'Amount', focus: progress(t, b(TYPE) - 0.2, b(TYPE)), caret: tf < b(PRESS) ? tf : undefined, size: 44, theme: app });
       PEOPLE.forEach((p, i) => {
         const r = R[`p${i}`];
-        const at = PRESS + 0.08 + i * 0.12;
+        const at = b(ROW(i));
         pose(ctx, { x: 0, y: 0, rotate: 0, alpha: 1, scale: 1 + 0.035 * pulse(t, at, 0.3) }, r.x + r.w / 2, r.y + r.h / 2, () => {
           ui.panel(ctx, r, { theme: app, stroke: 'none' });
           ui.avatar(ctx, { x: r.x + 20, y: r.y + 19, w: 80, h: 80 }, p.initials, { fill: p.fill, theme: app });
@@ -82,22 +88,22 @@ export default ({ width: W, height: H, safe, wide, pick }) => {
             { size: 40, weight: 700, align: 'right', color: tf < at ? app.muted : app.text, theme: app });
           ctx.strokeStyle = app.good;
           ctx.lineWidth = 7;
-          tickOn(ctx, r.x + r.w - 50, r.y + r.h / 2, 40, progress(t, at + 0.6, at + 0.85));
+          tickOn(ctx, r.x + r.w - 50, r.y + r.h / 2, 40, progress(t, b(PRESS + 2), b(PRESS + 2.5)));
         });
       });
-      ui.button(ctx, R.split, 'Split 3 ways', { pressed: pulse(t, PRESS - 0.04, 0.26), size: 42, theme: app });
+      ui.button(ctx, R.split, 'Split 3 ways', { pressed: pulse(t, b(PRESS) - 0.04, 0.26), size: 42, theme: app });
     });
   }
 
   function product(ctx, t, info, tf) {
     if (wide) {
       // the wide frame has room to say what is happening, next to the phone
-      pose(ctx, enter.pop({ at: 0.25 })(t), safe.x + 110, H * 0.3, () => pill(ctx, 'Now live', safe.x + 110, H * 0.3, look, { size: 40 }));
-      headline(ctx, 'Type the total.\nTap once.', t, look, { box: { x: safe.x, y: H * 0.36, w: W * 0.44, h: 300 }, align: 'left', at: 0.4, size: 112 });
+      pose(ctx, enter.pop({ at: b(0.5) })(t), safe.x + 110, H * 0.3, () => pill(ctx, 'Now live', safe.x + 110, H * 0.3, look, { size: 40 }));
+      headline(ctx, 'Type the total.\nTap once.', t, look, { box: { x: safe.x, y: H * 0.36, w: W * 0.44, h: 300 }, align: 'left', at: b(1), size: 112 });
     }
     const u = push(t);
     const z = (1 + (ZOOM - 1) * u) * (1 + 0.006 * t);
-    const sh = shake(t, PRESS, { amp: 7, dur: 0.25 });
+    const sh = shake(t, b(PRESS), { amp: 7, dur: 0.25 });
     ctx.save();
     ctx.translate(pivot.x + sh.x, pivot.y + (H / 2 - pivot.y) * u + sh.y);
     ctx.scale(z, z);
@@ -110,20 +116,20 @@ export default ({ width: W, height: H, safe, wide, pick }) => {
       phoneScreen(ctx, t, tf);
       ctx.restore();
     });
-    ripple(ctx, BTN.x, BTN.y, t, PRESS, { radius: 150 * k, color: '#ffffff' });
+    ripple(ctx, BTN.x, BTN.y, t, b(PRESS), { radius: 150 * k, color: '#ffffff' });
     drawPointer(ctx, pointer(STOPS, t), { size: 76 });
     ctx.restore();
   }
 
-  const end = (ctx, t) => endCard(ctx, t, look, { width: W, height: H, name: NAME, tagline: 'Split it in one tap', cta: 'Get Tally free', url: 'tally.app' });
+  const end = (ctx, t) => endCard(ctx, t, look, { width: W, height: H, name: NAME, tagline: 'Split it in one tap', cta: 'Get Tally free', url: 'tally.app', at: b(0.5), step: b(0.5) });
 
   const tl = timeline([
-    { name: 'hook', dur: 2.5, draw: hook },
-    { name: 'app', dur: 5.0, draw: product, transition: wide ? 'push-left' : 'push-up', transitionDur: 0.55 },
-    { name: 'end', dur: 2.5, draw: end, transition: 'zoom', transitionDur: 0.5 },
-  ], { width: W, height: H });
-  const A = tl.start('app');
-  const E = tl.start('end');
+    { name: 'hook', beats: 4, draw: hook },
+    { name: 'app', beats: 8, draw: product, transition: wide ? 'push-left' : 'push-up' },
+    { name: 'end', beats: 4, draw: end, transition: 'zoom' },
+  ], { width: W, height: H, tempo: TEMPO });
+  const A = 4; // the app shot starts on beat 4 (bar 2)
+  const E = 12; // the end card on beat 12 (bar 4)
 
   return scene({
     width: W,
@@ -133,24 +139,29 @@ export default ({ width: W, height: H, safe, wide, pick }) => {
     background: look.bg,
     cuts: tl.cuts,
     draw(ctx, t, info) {
-      backdrop(ctx, t, look, { width: W, height: H }); // one background under every shot: transitions move the content, not the room
+      backdrop(ctx, t, look, { width: W, height: H }); // one backdrop under every shot: transitions move the content, not the background
       tl.draw(ctx, t, info);
     },
-      sound: {
-      events: [
-        { at: 0.0, sound: 'pop', gain: 0.35 },
-        { at: 0.75, sound: 'pop', gain: 0.4, pitch: 1.2 },
-        ...PEOPLE.map((_, i) => ({ at: 1.3 + i * 0.1, sound: 'blip', gain: 0.3, pitch: 1 + i * 0.12, pan: -0.3 + i * 0.3 })),
-        { at: A - 0.12, sound: 'whoosh', gain: 0.5, dur: 0.6 },
-        ...[...AMOUNT].map((_, i) => ({ at: A + TYPE + i / 8, sound: 'key', gain: 0.4 })),
-        { at: A + PRESS - 0.03, sound: 'click', gain: 0.7 },
-        { at: A + PRESS, sound: 'thud', gain: 0.45 },
-        ...PEOPLE.map((_, i) => ({ at: A + PRESS + 0.08 + i * 0.12, sound: 'pop', gain: 0.45, pitch: 1 + i * 0.15 })),
-        { at: A + PRESS + 0.95, sound: 'chime', gain: 0.4 },
-        { at: A + PUSH[0], sound: 'swell', gain: 0.25, dur: PUSH[1] - PUSH[0] },
-        { at: E - 0.1, sound: 'whoosh', gain: 0.55, dur: 0.55 },
-        { at: E + 0.25, sound: 'thud', gain: 0.6 },
-        { at: E + 0.95, sound: 'pop', gain: 0.45 },
+    tempo: TEMPO,
+    sound: {
+      key: 'F',
+      // the hook is bare; the groove drops in with the product, breathes for half a bar before the end card
+      groove: { style: 'pulse', from: A, to: 15, rest: [[E - 2, E]], gain: 0.45 },
+      hits: [
+        { beat: 0, play: 'stab', note: 1, vel: 0.5 },
+        ...PEOPLE.map((_, i) => ({ beat: 2 + i * STEP, play: 'pluck', note: [1, 3, 5][i], pan: -0.4 + i * 0.4, vel: 0.55 })),
+        { beat: A, play: 'clap', vel: 0.5 },
+        ...(wide ? [{ beat: A + 0.5, play: 'pluck', note: 5, vel: 0.45 }] : []), // the 'Now live' pill, wide only
+        ...[...AMOUNT].map((_, i) => ({ beat: A + TYPE + i * STEP, play: 'hat', vel: 0.35, pan: 0.2 })),
+        { beat: A + PRESS, play: 'stab', note: 4, vel: 0.6 },
+        ...PEOPLE.map((_, i) => ({ beat: A + ROW(i), play: 'pluck', note: [5, 6, 8][i], pan: -0.4 + i * 0.4, vel: 0.6 })),
+        { beat: A + PRESS + 2, play: 'bell', note: 8, vel: 0.5 },
+        { beat: E - 2, play: 'riser', len: 2, vel: 0.35 },
+        { beat: E, play: 'kick', vel: 0.8 },
+        { beat: E, play: 'stab', note: 1, vel: 0.6 },
+        { beat: E + 0.5, play: 'pluck', note: 8, vel: 0.5 },   // the name lands
+        { beat: E + 1.5, play: 'stab', note: 5, vel: 0.45 },   // the button
+        { beat: E + 2, play: 'bell', note: 1, vel: 0.45 },     // the address
       ],
     },
   });

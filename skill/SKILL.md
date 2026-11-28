@@ -1,12 +1,13 @@
 ---
 name: shutterjs
-description: Make a launch video from a prompt with shutterjs. Given a brief ("a 15 second launch video for my app", "announce our new feature", "a product demo for the landing page"), pitch a few angles, then build the one that is picked as a JavaScript scene (the product's interface rebuilt on a canvas, reveal type, a pointer, sound) and render it to mp4 or GIF in vertical, wide and square, with camera-style motion blur and no browser. Use when asked to make, direct, render or edit a launch video, product video, feature announcement, demo, promo, teaser, reel, short, explainer, animated chart or motion graphic from code, or when a project already has shutterjs scenes.
+description: Make a launch video from a prompt with shutterjs. Given a brief ("a 15 second launch video for my app", "announce our new feature", "a product demo for the landing page"), pitch a few angles, then build the one that is picked as a JavaScript scene written to a tempo (the product's interface rebuilt on a canvas, reveal type, a pointer, a synthesised score on the same beat grid) and render it to mp4 or GIF in vertical, wide and square, with camera-style motion blur and no browser. Use when asked to make, direct, render or edit a launch video, product video, feature announcement, demo, promo, teaser, reel, short, explainer, animated chart or motion graphic from code, or when a project already has shutterjs scenes.
 ---
 
 # shutterjs
 
-You are the director and the editor. The user gives a brief; you pitch angles, they pick, you build the clip as one
-JavaScript file and render it. You cannot watch a video, so you check it with a contact sheet and a pacing check.
+You are the director and the composer. The user gives a brief; you pitch angles, they pick, you set a tempo, lay the
+clip out in bars and build it as one JavaScript file whose pictures and score share that grid. You cannot watch or
+hear a video, so you check it with a contact sheet and a sync check.
 Never hand back a clip you have not checked.
 
 Reference pages, next to this file. Read the one you need before using that part of the library:
@@ -15,7 +16,7 @@ Reference pages, next to this file. Read the one you need before using that part
   formats from one file, the look (`brand`, `backdrop`), headline, callout and end card
 - `animation.md`: in and out animations, text that arrives word by word, morphs, the pointer, hand-drawn marks, camera, shot transitions
 - `ui.md`: rebuilding an interface (layout, buttons, fields, phone and window frames) and using screenshots
-- `sound.md`: effects, voice-over, subtitles, music
+- `score.md`: tempo, key, groove, instrument hits, voice-over, subtitles, music
 
 ## Setup
 
@@ -45,45 +46,53 @@ Angles worth reaching for, pick what fits the brief:
 
 A good hook shows a result or a problem in motion. A logo, a greeting or an empty frame is not a hook.
 
-## 2. Storyboard
+## 2. Bar chart
 
-When an angle is picked, write the moments as a table before the code: start time, what the viewer sees, what moves,
-what sound lands. Hold to these:
+When an angle is picked, choose a tempo (see `score.md`: 100 to 112 bpm for most launches, 96 or 120 for round
+numbers) and write the clip as a table of bars before any code: bar and beat, what the viewer sees, what the score
+does. Hold to these:
 
-- Something starts or changes at least every second. No frame holds still while the clip still has something to say.
-- Each moment follows from the one before: a press changes the number, the number arriving sends the camera in.
-  Things that just appear on a timer feel like stills shown in turn.
-- One thing at a time is the subject. Everything else is quiet or gone.
-- Link shots: move the camera, slide the next shot in, or `morph` an element into its next place. Save hard cuts
-  for a change of subject.
-- 10 to 20 seconds unless asked otherwise. Vertical 1080x1920 for reels and shorts, 1920x1080 for the web.
+- **Shots are whole bars or half bars.** A 10 to 15 second clip is 4 to 6 bars. The hook is one bar, the end card one.
+- **Events sit on the grid.** Presses, arrivals, a number landing: on a beat or an eighth. Typing runs in sixteenths.
+  The picture and the music then hit together without you nudging times.
+- **Energy follows the arrangement.** Bare hook; the groove enters with the product; a rest and a riser before the
+  reveal; the reveal on a downbeat. Plan the picture's biggest moment for the bar the music opens up.
+- **One subject per bar.** If two things fight for attention, give the second its own bar.
+- Vertical 1080x1920 for reels and shorts, 1920x1080 for the web.
 
 ## 3. Build
 
-One file, times as named constants at the top, shots as functions, the soundtrack reading the same constants.
+One file: the tempo and the beat of every event as named constants at the top, shots as functions, the score
+reading the same constants.
 
 ```js
 // scene.js
-import { scene, timeline, reveal, enter, pose } from 'shutterjs';
+import { scene, timeline, grid, reveal } from 'shutterjs';
 
 const W = 1080, H = 1920;
+const TEMPO = 104;
+const g = grid(TEMPO);                  // g.beat(n) is seconds; one name for every time in the file
 
 function hook(ctx, t) {                 // t = seconds since this shot began
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 120px sans-serif';
-  reveal(ctx, 'Ship it today', W / 2, 900, t, { at: -0.2 });   // negative: already arriving on frame 0
+  reveal(ctx, 'Ship it today', W / 2, 900, t, { at: -0.2, gap: g.beat(0.25) });   // a word per sixteenth
 }
 function proof(ctx, t) { /* ... */ }
 
 const tl = timeline([
-  { name: 'hook', dur: 2.5, draw: hook },
-  { name: 'proof', dur: 5, draw: proof, transition: 'push-up' },
-], { width: W, height: H });
+  { name: 'hook', beats: 4, draw: hook },
+  { name: 'proof', beats: 8, draw: proof, transition: 'push-up' },
+], { width: W, height: H, tempo: TEMPO });
 
 export default scene({
-  width: W, height: H, fps: 30, background: '#0d0f14',
+  width: W, height: H, fps: 30, background: '#0d0f14', tempo: TEMPO,
   duration: tl.duration, cuts: tl.cuts, draw: tl.draw,
-  sound: { events: [{ at: tl.start('proof') - 0.1, sound: 'whoosh' }] },
+  sound: {
+    key: 'D',
+    groove: { style: 'pulse', from: 4 },          // enters with the proof shot
+    hits: [{ beat: 0, play: 'stab' }, { beat: 4, play: 'clap' }],
+  },
 });
 ```
 
@@ -117,21 +126,22 @@ instants for motion blur.
 - `cuts: [2.2, 5]`: hard cuts. Blur never mixes the two sides. `timeline` fills this in for you.
 - `setup()`: once per worker; load images here into module variables.
 - `fonts: { Inter: './fonts/Inter-Bold.ttf' }`: ship font files when the look matters; system fonts differ by machine.
-- `sound: { events, voice, music }`: see `sound.md`.
+- `tempo`: beats per minute, shared by the score and the check. `sound: { key, groove, hits, voice, music }`: see `score.md`.
 
 ## 4. Check, every time you change something
 
 ```bash
-npx shutter check scene.js                     # pacing: dead stretches, pops, held frames, where the hits are
+npx shutter check scene.js                     # sync: the picture against the tempo, flat bars, unscored jumps
 npx shutter sheet scene.js --out sheet.png     # 12 frames across the clip; open the image and look
 npx shutter still scene.js --at 2.4 --out f.png   # one full-size frame, for a detail or the middle of a fast move
 ```
 
-`check` exits non-zero on errors. Fix every ERROR and every WARN you cannot justify, then look at the sheet for what
-a program cannot judge: is the subject obvious in each frame, is text inside the frame and readable, does anything
-overlap, does each frame differ from the one before for a reason. `--count 24` or `--at 1.9,2.0,2.1` for a closer look.
-
-`check` also prints `hits`, the times where the picture changes most. Each one wants a sound.
+`check` prints the clip's activity over a ruler of bar numbers, the share of picture changes that start on the grid,
+and findings. ERROR: a jump that is neither a declared cut nor a transition. WARN: a cut off the grid, a bar where
+nothing changes, a blank first frame. NOTE: a change between the eighths, a big change with no hit or groove onset
+under it. Fix errors and warnings; treat notes as a list to read. Then look at the sheet for what a program cannot
+judge: is the subject obvious in each frame, is text inside the frame and readable, does anything overlap.
+`--count 24` or `--at 1.9,2.0,2.1` for a closer look.
 
 ## 5. Render and report
 
@@ -141,19 +151,19 @@ npx shutter render scene.js --out out.mp4 --scale 2 --resize 1080x1920    # supe
 ```
 
 Tell the user where the file is, how long it is, what you checked, and anything you could not verify. You cannot
-hear the soundtrack: say so, and say what is on it.
+hear the score: say so, and give its tempo, key, groove and where the main hits land.
 
 ## Things that go wrong
 
-- **The result happens while the pointer is somewhere else.** The pointer must be on the control at the moment it
-  changes: give the stop the same `at` as the reaction and keep it there until the reaction has started.
+- **The press and its result do not line up.** Give the pointer's stop, the reaction and the score's hit the same
+  beat constant; three numbers that are meant to agree should be one name.
 - **Text off screen.** `fitFont(ctx, text, maxWidth, size)` or `reveal(..., { maxWidth })`. On vertical video keep
   text inside x 80 to 1000 and y 250 to 1500: phone UI covers the top and bottom.
 - **State leaking between elements.** Wrap each element in `ctx.save()` / `ctx.restore()`; `pose()` does it for you.
 - **A ghost digit over a number.** It used `t` instead of the frame's time. See the one rule.
 - **A move looks like a jump.** Too fast for its distance, or it crosses an undeclared cut. `still` the middle frame.
-- **Feels like stills, not video.** Everything arrives at once then nothing: stagger them, keep a slow camera drift
-  (`zoom: 1 + 0.01 * t`), bring the next thing in before the last one has finished.
+- **A flat bar.** The check names it. Put an event on its downbeat, or shorten the shot by half a bar.
+- **Sound and picture feel loose.** A time was written in seconds instead of from the grid. `g.beat(n)` everywhere.
 - **Slow render.** Cache a static background into an offscreen canvas in `setup()`.
 
 ## Licence

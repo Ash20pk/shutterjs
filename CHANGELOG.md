@@ -18,9 +18,12 @@ First release.
   hand-drawn marks, camera paths, and `timeline` with push, zoom and fade transitions between shots.
 - Interface kit: `layout` plus painters (panel, button, field, bubble, toggle, bar, icon, phone, app window) and
   helpers for screenshots.
-- Sound: `scene({ sound })` with ten synthesised effects, voice lines, subtitles and a music bed, mixed on render.
-  `shutter sound` exports the mix.
-- `shutter check`: a pacing check for dead stretches, pops, clips that are mostly held frames, and silent hits.
+- Tempo: `scene({ tempo })`, `grid(bpm)` for beats and bars in seconds, and `timeline` shots measured in `beats`.
+- Score: `scene({ sound: { key, groove, hits, voice, music } })`. A generated groove (`pulse`, `four`, `half`,
+  `broken`) with rests and chords, hits from ten synthesised instruments playing scale degrees of the key, a
+  tempo-synced ping-pong echo, voice lines snapped to beats, subtitles and a ducked music bed. `shutter sound` exports it.
+- `shutter check`: a sync check against the tempo: changes on and off the grid, cuts off the beat, flat bars,
+  unscored jumps, and jumps that should be cuts or transitions.
 - Launch kit: `brand` and `backdrop` for the look, `headline`, `pill`, `callout`, `wordmark` and a complete `endCard`.
   Inter ships with the package as the default typeface.
 - Formats: export a scene as a function and render it `--format tall`, `wide`, `square` or `all`.

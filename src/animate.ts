@@ -585,8 +585,10 @@ export type Transition = 'cut' | 'fade' | 'push-left' | 'push-right' | 'push-up'
 export interface Shot {
   /** look it up later with timeline.start('name') */
   name?: string;
+  /** length in beats of the timeline's tempo; or give `dur` in seconds */
+  beats?: number;
   /** seconds */
-  dur: number;
+  dur?: number;
   /**
    * t is seconds since this shot began (it keeps running a little past `dur` while the next shot moves in).
    * tf is the same clock for the frame being drawn rather than the blur sample: use it for text that changes in steps.
@@ -594,8 +596,10 @@ export interface Shot {
   draw: (ctx: CanvasRenderingContext2D, t: number, info: FrameInfo, tf: number) => void;
   /** how this shot arrives; the first shot ignores it. Default 'cut'. */
   transition?: Transition;
-  /** seconds, for transitions other than 'cut'; default 0.5 */
+  /** seconds, for transitions other than 'cut'; default 0.5, or one beat when the timeline has a tempo */
   transitionDur?: number;
+  /** the transition's length in beats; wins over transitionDur */
+  transitionBeats?: number;
 }
 
 export interface Timeline {
@@ -605,6 +609,10 @@ export interface Timeline {
   /** when each shot starts */
   starts: number[];
   start(name: string): number;
+  /** the tempo given to timeline(), if any */
+  tempo?: number;
+  /** seconds at beat n, when the timeline has a tempo */
+  beat(n: number): number;
   /** pass straight to scene({ draw }) */
   draw: (ctx: CanvasRenderingContext2D, t: number, info: FrameInfo) => void;
 }
@@ -613,16 +621,27 @@ export interface Timeline {
  * Shots played one after another. A 'cut' is a hard cut (declared for you); the other transitions keep both shots on
  * screen while one gives way to the other, so the clip plays as continuous video.
  */
-export function timeline(shots: readonly Shot[], size: { width: number; height: number }): Timeline {
+export function timeline(shots: readonly Shot[], size: { width: number; height: number; tempo?: number }): Timeline {
+  const spb = size.tempo ? 60 / size.tempo : 0;
+  const lens = shots.map((s, i) => {
+    const d = s.beats !== undefined ? (spb ? s.beats * spb : NaN) : s.dur;
+    if (!(d! > 0)) throw new Error(`timeline: shot ${s.name ?? i} needs dur, or beats with timeline(..., { tempo })`);
+    return d!;
+  });
   const starts: number[] = [];
   let acc = 0;
-  for (const s of shots) {
+  for (const d of lens) {
     starts.push(acc);
-    acc += s.dur;
+    acc += d;
   }
   const duration = acc;
   const cuts = shots.map((s, i) => (i > 0 && (s.transition ?? 'cut') === 'cut' ? starts[i] : -1)).filter(c => c > 0);
-  const tdur = (i: number) => (i > 0 && (shots[i].transition ?? 'cut') !== 'cut' ? Math.min(shots[i].transitionDur ?? 0.5, shots[i].dur, shots[i - 1].dur) : 0);
+  const tdur = (i: number) => {
+    if (i === 0 || (shots[i].transition ?? 'cut') === 'cut') return 0;
+    const s = shots[i];
+    const want = s.transitionBeats !== undefined && spb ? s.transitionBeats * spb : (s.transitionDur ?? (spb || 0.5));
+    return Math.min(want, lens[i], lens[i - 1]);
+  };
   const { width: W, height: H } = size;
 
   function indexAt(t: number): number {
@@ -686,6 +705,11 @@ export function timeline(shots: readonly Shot[], size: { width: number; height: 
       const i = shots.findIndex(s => s.name === name);
       if (i < 0) throw new Error(`timeline: no shot named "${name}"`);
       return starts[i];
+    },
+    tempo: size.tempo,
+    beat(n: number): number {
+      if (!spb) throw new Error('timeline: beat() needs timeline(..., { tempo })');
+      return n * spb;
     },
     draw,
   };

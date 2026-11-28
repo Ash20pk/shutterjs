@@ -192,6 +192,8 @@ export interface EndCardOptions {
   logo?: Image;
   /** when the card starts arriving, in the shot's own time; default 0.1 */
   at?: number;
+  /** seconds between the name, the line, the button and the address; pass one beat to put each on the grid. Default 0.4 */
+  step?: number;
 }
 
 /**
@@ -201,6 +203,7 @@ export interface EndCardOptions {
 export function endCard(ctx: C, t: number, look: Look, o: EndCardOptions): void {
   const { width: W, height: H } = o;
   const at = o.at ?? 0.1;
+  const step = o.step ?? 0.4;
   const unit = Math.min(W, H);
   const nameSize = Math.min(unit * 0.17, (W * 0.8) / Math.max(4, o.name.length * 0.62 + 1.4));
   const tagSize = unit * 0.05;
@@ -219,7 +222,7 @@ export function endCard(ctx: C, t: number, look: Look, o: EndCardOptions): void 
     ctx.font = look.type(500, tagSize);
     ctx.letterSpacing = look.tracking(tagSize);
     ctx.fillStyle = look.muted;
-    reveal(ctx, o.tagline, W / 2, y + tagSize * 1.1, t, { at: at + 0.35, gap: 0.06, maxWidth: W * 0.8 });
+    reveal(ctx, o.tagline, W / 2, y + tagSize * 1.1, t, { at: at + step, gap: 0.06, maxWidth: W * 0.8 });
     ctx.restore();
     y += rows[1];
   }
@@ -230,7 +233,7 @@ export function endCard(ctx: C, t: number, look: Look, o: EndCardOptions): void 
     ctx.font = look.type(700, size);
     const bw = ctx.measureText(o.cta).width + size * 2.6;
     const bh = size * 2.5;
-    pose(ctx, enter.pop({ at: at + 0.85 })(t), W / 2, cy, () => {
+    pose(ctx, enter.pop({ at: at + 2 * step })(t), W / 2, cy, () => {
       ctx.shadowColor = alpha(look.accent, 0.45);
       ctx.shadowBlur = 40;
       ctx.shadowOffsetY = 10;
@@ -249,7 +252,7 @@ export function endCard(ctx: C, t: number, look: Look, o: EndCardOptions): void 
   }
   if (o.url) {
     ctx.save();
-    ctx.globalAlpha *= clamp(progress(t, at + 1.15, at + 1.45));
+    ctx.globalAlpha *= clamp(progress(t, at + 3 * step, at + 3 * step + 0.3));
     ctx.font = look.type(500, unit * 0.034);
     ctx.fillStyle = look.muted;
     ctx.textAlign = 'center';

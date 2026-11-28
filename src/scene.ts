@@ -30,10 +30,12 @@ export interface SceneSpec {
    * and motion blur draws several instants per frame.
    */
   draw: (ctx: CanvasRenderingContext2D, t: number, info: FrameInfo) => void | Promise<void>;
+  /** beats per minute: the grid the shots, the score and the check share */
+  tempo?: number;
   /** hard cuts, in seconds. Motion blur never mixes the two sides of a cut. */
   cuts?: number[];
   /**
-   * The soundtrack: synthesised effects by time, voice files, a music bed. Mixed and added to the video on render,
+   * The score: a groove and hits on the tempo's grid, voice files, a music bed. Mixed and added to the video on render,
    * unless an audio file is passed to render instead.
    */
   sound?: SoundSpec;
@@ -56,7 +58,9 @@ export function scene(spec: SceneSpec): Scene {
   const fps = spec.fps ?? 30;
   if (!(fps > 0)) fail('fps must be positive');
   const cuts = [...(spec.cuts ?? [])].filter(c => c > 0 && c < spec.duration).sort((a, b) => a - b);
-  return Object.freeze({ ...spec, fps, background: spec.background ?? '#000', cuts, __shutter: 1 as const });
+  if (spec.tempo !== undefined && !(spec.tempo > 0)) fail('tempo must be positive');
+  const sound = spec.sound && { tempo: spec.tempo, ...spec.sound };
+  return Object.freeze({ ...spec, sound, fps, background: spec.background ?? '#000', cuts, __shutter: 1 as const });
 }
 
 export function isScene(x: unknown): x is Scene {

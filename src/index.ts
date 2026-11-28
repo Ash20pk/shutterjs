@@ -11,8 +11,9 @@ export * as ui from './ui.js';
 export { layout, themes, type Box, type Rects, type Theme, type IconName } from './ui.js';
 export { check, report, sparkline, type CheckOptions, type CheckResult, type Finding } from './check.js';
 export {
-  mix, synth, writeSoundtrack, voiceTrack, captionsFor, audioDuration, hasSound, SFX_NAMES,
-  type Sfx, type SoundEvent, type SoundSpec, type VoiceClip, type VoiceLine, type VoiceTrack, type MusicBed,
+  mix, voice, grid, parseKey, grooveHits, scoreOnsets, writeSoundtrack, voiceTrack, captionsFor, audioDuration, hasSound, INSTRUMENTS,
+  type Instrument, type Hit, type Groove, type GrooveStyle, type Grid, type Key as MusicalKey, type VoiceOptions,
+  type SoundSpec, type VoiceClip, type VoiceLine, type VoiceTrack, type MusicBed,
 } from './sound.js';
 export { brand, backdrop, glow, mixColor, alpha, type Look, type BrandOptions, type BackdropOptions } from './look.js';
 export { headline, pill, callout, wordmark, endCard, type HeadlineOptions, type CalloutOptions, type EndCardOptions } from './launch.js';

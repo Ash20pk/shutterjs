@@ -12,7 +12,7 @@ const HELP = `shutter: render canvas scenes to video
   shutter render <scene.js> --out out.mp4 [options]
   shutter still  <scene.js> --at <seconds> --out frame.png [options]
   shutter sheet  <scene.js> --out sheet.png [--count 12 | --at 0.5,1,2] [--cols 4]
-  shutter check  <scene.js> [--json] [--max-still 1.2]   pacing: dead stretches, pops, held frames, where sounds belong
+  shutter check  <scene.js> [--json]                    sync: changes against the tempo grid, flat bars, unscored jumps
   shutter sound  <scene.js> --out mix.wav                the scene's soundtrack on its own
   shutter skill  [--global] [--agent claude,agents]     teach your coding agent to use shutterjs
   shutter skill  --print                                 print the skill's folder
@@ -59,7 +59,7 @@ const { values: v, positionals: pos } = parseArgs({
     crf: { type: 'string' },
     preset: { type: 'string' },
     json: { type: 'boolean' },
-    'max-still': { type: 'string' },
+    'max-flat': { type: 'string' },
     'no-sound': { type: 'boolean' },
     format: { type: 'string', short: 'f' },
     'gif-width': { type: 'string' },
@@ -99,13 +99,13 @@ try {
     }
   } else if (cmd === 'check') {
     if (!file) usage(1);
-    const r = await check(file, { gpu: !v.cpu, maxStill: num(v['max-still']), format });
+    const r = await check(file, { gpu: !v.cpu, maxFlat: num(v['max-flat']), format });
     console.log(v.json ? JSON.stringify({ ...r, activity: undefined }) : report(r));
     if (!r.ok) process.exit(2);
   } else if (cmd === 'sound') {
     if (!file || !v.out) usage(1);
     const s = await loadScene(file, format);
-    if (!hasSound(s.sound)) throw new Error('this scene declares no sound: add scene({ sound: { events: [...] } })');
+    if (!hasSound(s.sound)) throw new Error('this scene declares no sound: add scene({ tempo, sound: { groove, hits } })');
     console.log(writeSoundtrack(s.sound, s.duration, v.out));
   } else {
     if (!file || !v.out) usage(1);
