@@ -12,3 +12,5 @@ First release.
 - Helpers: `spring`, `springAt`, `keys`, `ease`, `progress`, `lerp`, `clamp`, `hash`, `camera`, `mixCamera`.
 - Scene files load as ES modules even inside a `"type": "commonjs"` package.
 - Chunk size adapts to the clip length, so short clips use every worker.
+- `shutter sheet`: a contact sheet of frames across the clip, for checking a scene without watching it.
+- `shutter skill`: installs the bundled agent skill for Claude Code, Codex and other agents. `--json` on `render`.

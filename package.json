@@ -23,7 +23,7 @@
   "bin": {
     "shutter": "dist/cli.js"
   },
-  "files": ["dist", "LICENSE.md", "COMMERCIAL.md", "README.md", "CHANGELOG.md"],
+  "files": ["dist", "skill", "LICENSE.md", "COMMERCIAL.md", "README.md", "CHANGELOG.md"],
   "engines": {
     "node": ">=20.6"
   },

@@ -156,3 +156,57 @@ export async function still(scene: string, at: number, file: string, o: Omit<Ren
     w.stop();
   }
 }
+
+export interface SheetOptions extends Omit<RenderOptions, 'out'> {
+  /** how many frames, spread evenly over the clip; default 12 */
+  count?: number;
+  /** explicit times in seconds, instead of `count` */
+  at?: number[];
+  /** frames per row; default 4 */
+  cols?: number;
+  /** width of one frame on the sheet, in pixels; default 360 */
+  thumb?: number;
+}
+
+/**
+ * A contact sheet: frames from across the clip in one PNG, each labelled with its time.
+ * One look tells you whether the whole clip reads, without opening the video.
+ */
+export async function sheet(scene: string, file: string, o: SheetOptions = {}): Promise<string> {
+  const out = path.resolve(file);
+  const tmp = fs.mkdtempSync(path.join(path.dirname(out), '.shutter-'));
+  const w = new Worker(scene);
+  try {
+    const meta = await w.ask<Extract<FromWorker, { type: 'ready' }>>({ type: 'init', scene, engine: engineOptions(o as RenderOptions, o.gpu ?? true) });
+    const count = Math.max(1, Math.round(o.count ?? 12));
+    const times = o.at?.length ? o.at : Array.from({ length: count }, (_, i) => ((i + 0.5) * meta.duration) / count);
+    const cols = Math.max(1, Math.min(times.length, Math.round(o.cols ?? 4)));
+    const rows = Math.ceil(times.length / cols);
+    const tw = Math.round(o.thumb ?? 360);
+    const th = Math.round((tw * meta.height) / meta.width);
+    const pad = 12;
+    const label = 34;
+    const { Canvas, loadImage } = await import('skia-canvas');
+    const canvas = new Canvas(pad + cols * (tw + pad), pad + rows * (th + label + pad), { gpu: false });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#16181d';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = '22px sans-serif';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < times.length; i++) {
+      const frame = Math.min(meta.frames - 1, Math.max(0, Math.round(times[i] * meta.fps)));
+      const png = path.join(tmp, `f${i}.png`);
+      await w.ask({ type: 'still', frame, file: png });
+      const x = pad + (i % cols) * (tw + pad);
+      const y = pad + Math.floor(i / cols) * (th + label + pad);
+      ctx.drawImage(await loadImage(png), x, y, tw, th);
+      ctx.fillStyle = '#e6e8ec';
+      ctx.fillText(`${(frame / meta.fps).toFixed(2)}s`, x + 2, y + th + label / 2);
+    }
+    await canvas.toFile(out);
+    return out;
+  } finally {
+    w.stop();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}

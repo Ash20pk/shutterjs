@@ -58,6 +58,30 @@ Helpers, all pure functions of time: `spring`, `springAt`, `keys` (keyframes), `
 See `examples/hello.js` for a whip, a spring, a cut and a camera push, and `examples/chart.js` for a bar chart
 with text, gradients and a camera whip.
 
+## Use it from a coding agent
+
+shutterjs ships a skill that teaches an agent how to write a scene, check it on still frames and render it.
+Install it into your project once:
+
+```bash
+npx shutter skill            # this project: .claude/skills/shutterjs and .agents/skills/shutterjs
+npx shutter skill --global   # every project: ~/.claude/skills and ~/.agents/skills
+```
+
+`.claude/skills` is read by Claude Code, `.agents/skills` by Codex and other agents that follow the same
+convention. For anything else, `npx shutter skill --print` gives you the folder to point it at. Then ask in plain
+words: "make a 10 second vertical video of a bar chart growing".
+
+Agents can't watch a video, so there is a command made for them:
+
+```bash
+npx shutter sheet scene.js --out sheet.png     # 12 frames from across the clip, each labelled with its time
+npx shutter render scene.js --out out.mp4 --json
+```
+
+The sheet is one image the agent can open to see whether the whole clip reads before it renders. `--json` prints
+the result (path, size, frame count, seconds) as one line.
+
 ## Options
 
 | flag | default | |

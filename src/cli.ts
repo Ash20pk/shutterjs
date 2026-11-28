@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { render, still } from './render.js';
+import { render, sheet, still } from './render.js';
+import { installSkill, skillPath, SKILL_DIRS, type SkillTarget } from './skill.js';
 
 const HELP = `shutter: render canvas scenes to video
 
   shutter render <scene.js> --out out.mp4 [options]
   shutter still  <scene.js> --at <seconds> --out frame.png [options]
+  shutter sheet  <scene.js> --out sheet.png [--count 12 | --at 0.5,1,2] [--cols 4]
+  shutter skill  [--global] [--agent claude,agents]     teach your coding agent to use shutterjs
+  shutter skill  --print                                 print the skill's folder
 
 options
   --scale <n>       pixel density (2 = final quality on a 1080x1920 scene)   default 1
@@ -19,6 +23,7 @@ options
   --resize <WxH>    downscale the encoded video
   --audio <file>    soundtrack
   --crf <n>         x264 quality                                              default 16
+  --json            print the result as one line of JSON
 `;
 
 const { values: v, positionals: pos } = parseArgs({
@@ -26,6 +31,8 @@ const { values: v, positionals: pos } = parseArgs({
   options: {
     out: { type: 'string', short: 'o' },
     at: { type: 'string' },
+    count: { type: 'string' },
+    cols: { type: 'string' },
     scale: { type: 'string' },
     fps: { type: 'string' },
     shutter: { type: 'string' },
@@ -42,38 +49,65 @@ const { values: v, positionals: pos } = parseArgs({
     audio: { type: 'string' },
     crf: { type: 'string' },
     preset: { type: 'string' },
+    json: { type: 'boolean' },
+    global: { type: 'boolean', short: 'g' },
+    agent: { type: 'string' },
+    print: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
 
 const num = (s?: string) => (s === undefined ? undefined : Number(s));
 const [cmd, file] = pos;
-if (v.help || !cmd || !file || !v.out) {
+
+function usage(code: number): never {
   process.stdout.write(HELP);
-  process.exit(v.help ? 0 : 1);
+  process.exit(code);
 }
 
-const shutter = Object.fromEntries(
-  Object.entries({ angle: num(v.shutter), samples: num(v.samples), samplesMin: num(v['samples-min']), samplesMax: num(v['samples-max']), gap: num(v.gap) })
-    .filter(([, x]) => x !== undefined),
-);
-const resize = v.resize ? (v.resize.split('x').map(Number) as [number, number]) : undefined;
-const common = { scale: num(v.scale), fps: num(v.fps), shutter, workers: num(v.workers), gpu: !v.cpu, resize };
+if (v.help || !cmd) usage(v.help ? 0 : 1);
 
 try {
-  if (cmd === 'render') {
-    const r = await render(file, {
-      ...common, out: v.out, from: num(v.from), to: num(v.to), chunk: num(v.chunk), audio: v.audio, crf: num(v.crf), preset: v.preset,
-      onProgress: p => process.stderr.write(`\r${p.done}/${p.total} frames  ${p.elapsed.toFixed(0)}s  ${(p.done / p.elapsed).toFixed(1)} fps   `),
-    });
-    process.stderr.write('\n');
-    console.log(`${r.out}  ${r.width}x${r.height} ${r.fps}fps  ${r.frames} frames in ${r.seconds.toFixed(1)}s  ` +
-      `(${r.samples} captures, ${r.stills} still frames, ${r.renderer})`);
-  } else if (cmd === 'still') {
-    if (v.at === undefined) throw new Error('still needs --at <seconds>');
-    console.log(await still(file, Number(v.at), v.out, common));
+  if (cmd === 'skill') {
+    if (v.print) {
+      console.log(skillPath());
+    } else {
+      const targets = v.agent?.split(',').map(s => s.trim()).filter(Boolean) as SkillTarget[] | undefined;
+      for (const t of targets ?? []) {
+        if (!(t in SKILL_DIRS)) throw new Error(`unknown agent "${t}": use ${Object.keys(SKILL_DIRS).join(' or ')}`);
+      }
+      for (const dir of installSkill({ global: v.global, targets })) console.log(dir);
+    }
   } else {
-    throw new Error(`unknown command "${cmd}"`);
+    if (!file || !v.out) usage(1);
+    const shutter = Object.fromEntries(
+      Object.entries({ angle: num(v.shutter), samples: num(v.samples), samplesMin: num(v['samples-min']), samplesMax: num(v['samples-max']), gap: num(v.gap) })
+        .filter(([, x]) => x !== undefined),
+    );
+    const resize = v.resize ? (v.resize.split('x').map(Number) as [number, number]) : undefined;
+    const common = { scale: num(v.scale), fps: num(v.fps), shutter, workers: num(v.workers), gpu: !v.cpu, resize };
+
+    if (cmd === 'render') {
+      const r = await render(file, {
+        ...common, out: v.out, from: num(v.from), to: num(v.to), chunk: num(v.chunk), audio: v.audio, crf: num(v.crf), preset: v.preset,
+        onProgress: v.json ? undefined : p => process.stderr.write(`\r${p.done}/${p.total} frames  ${p.elapsed.toFixed(0)}s  ${(p.done / p.elapsed).toFixed(1)} fps   `),
+      });
+      if (v.json) {
+        console.log(JSON.stringify(r));
+      } else {
+        process.stderr.write('\n');
+        console.log(`${r.out}  ${r.width}x${r.height} ${r.fps}fps  ${r.frames} frames in ${r.seconds.toFixed(1)}s  ` +
+          `(${r.samples} captures, ${r.stills} still frames, ${r.renderer})`);
+      }
+    } else if (cmd === 'still') {
+      if (v.at === undefined) throw new Error('still needs --at <seconds>');
+      console.log(await still(file, Number(v.at), v.out, common));
+    } else if (cmd === 'sheet') {
+      const at = v.at?.split(',').map(Number);
+      console.log(await sheet(file, v.out, { ...common, at, count: num(v.count), cols: num(v.cols) }));
+    } else {
+      throw new Error(`unknown command "${cmd}"`);
+    }
   }
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);

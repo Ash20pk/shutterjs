@@ -107,3 +107,19 @@ test('a short clip is split so every worker gets a chunk', async () => {
   assert.equal(probe, '60');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('sheet writes a contact sheet and skill installs for each agent', async () => {
+  const { sheet, installSkill } = await import('../dist/index.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
+  const sceneFile = path.join(dir, 'tiny.mjs');
+  fs.writeFileSync(sceneFile, `
+    import { scene } from ${JSON.stringify(path.resolve('dist/index.js'))};
+    export default scene({ width: 64, height: 48, duration: 1, fps: 24,
+      draw(ctx, t) { ctx.fillStyle = '#fff'; ctx.fillRect(t * 40, 10, 8, 8); } });`);
+  const png = await sheet(sceneFile, path.join(dir, 'sheet.png'), { count: 6, cols: 3, thumb: 64 });
+  assert.ok(fs.statSync(png).size > 0);
+  const dirs = installSkill({ cwd: dir });
+  assert.equal(dirs.length, 2);
+  for (const d of dirs) assert.match(fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8'), /^---\nname: shutterjs\n/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
