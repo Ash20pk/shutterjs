@@ -3,7 +3,12 @@
 Render canvas scenes to video without a browser. Your scene is a function of time that draws on a canvas;
 shutterjs draws it on the GPU with Skia, adds real shutter motion blur, splits the work across processes and hands you an mp4.
 
-No Chrome, no Puppeteer, no screenshots. On an M4 MacBook a 1080x1920 clip renders at around 25 to 30 fps with motion blur on.
+No Chrome, no Puppeteer, no screenshots. On an M4 MacBook the two 1080x1920 examples render at 40 and 90 fps with
+motion blur on ([numbers below](#speed)).
+
+```bash
+npm install shutterjs
+```
 
 ```js
 // hello.js
@@ -29,12 +34,14 @@ npx shutter render hello.js --out hello.mp4
 npx shutter still hello.js --at 1.2 --out frame.png
 ```
 
-Needs Node 20+ and ffmpeg on your PATH.
+Needs Node 20.6+ and ffmpeg on your PATH. Install the package first: the command is `shutter` but the package is
+`shutterjs`, so a bare `npx shutter` in a folder without it fetches something else.
 
 ## Writing scenes
 
 A scene is `scene({ width, height, duration, draw })` as the default export of a `.js` / `.mjs` file
-(`.ts` works too, on Node 22.6+).
+(`.ts` works too, on Node 22.6+). Write it with `import` / `export` whatever your `package.json` says about
+`"type"`: scene files are always loaded as ES modules.
 
 - **`draw(ctx, t, info)`** gets a standard 2D canvas context, already scaled, so you draw in scene units.
   It has to be a pure function of `t`: workers render frames out of order, and motion blur draws several
@@ -48,7 +55,8 @@ A scene is `scene({ width, height, duration, draw })` as the default export of a
 Helpers, all pure functions of time: `spring`, `springAt`, `keys` (keyframes), `ease.*`, `progress`, `lerp`,
 `clamp`, `hash` (deterministic random), `camera` and `mixCamera`.
 
-See `examples/hello.js` for a whip, a spring, a cut and a camera push.
+See `examples/hello.js` for a whip, a spring, a cut and a camera push, and `examples/chart.js` for a bar chart
+with text, gradients and a camera whip.
 
 ## Options
 
@@ -71,6 +79,26 @@ The same options are available from code:
 import { render } from 'shutterjs';
 await render('hello.js', { out: 'hello.mp4', scale: 2, resize: [1080, 1920], audio: 'mix.wav' });
 ```
+
+## Speed
+
+`npm run bench` renders the examples with the default settings. On an Apple M4 (10 cores, 5 workers, Metal),
+Node 22, best of 3:
+
+| scene | frames | captures | seconds | fps |
+|---|---|---|---|---|
+| `hello.js` (4 s, a whip and 54 spinning tiles) | 120 | 754 | 3.0 | 40 |
+| `hello.js`, blur off | 120 | 120 | 1.2 | 100 |
+| `chart.js` (10 s, text, gradients, one whip) | 300 | 751 | 3.3 | 90 |
+| `chart.js`, blur off | 300 | 300 | 2.1 | 143 |
+| `chart.js`, `--scale 2 --resize 1080x1920` | 300 | 907 | 13.3 | 23 |
+
+A capture is one draw of your scene. Motion blur costs captures, so the fps you get depends on how much of the clip
+is moving and how heavy one draw is. A `motion()` hint is the cheapest speed-up: still and slow frames stop paying
+for samples they don't need.
+
+Built and measured on macOS. Linux is covered by the test suite in CI, on the CPU renderer since CI machines have
+no GPU; Vulkan on Linux and Windows are what skia-canvas supports but have not been benchmarked here.
 
 ## How it works
 

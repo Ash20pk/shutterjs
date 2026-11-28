@@ -23,7 +23,7 @@ export interface RenderOptions {
   /** frame range [from, to) */
   from?: number;
   to?: number;
-  /** frames per chunk handed to a worker */
+  /** frames per chunk handed to a worker; default: enough chunks to keep every worker busy, 60 frames at most */
   chunk?: number;
   crf?: number;
   preset?: string;
@@ -110,7 +110,8 @@ export async function render(scene: string, o: RenderOptions): Promise<RenderRes
     const from = Math.max(0, o.from ?? 0);
     const to = Math.min(meta.frames, o.to ?? meta.frames);
     if (to <= from) throw new Error(`empty frame range [${from}, ${to})`);
-    const size = Math.max(1, o.chunk ?? 60);
+    // short clips need small chunks or some workers never get one; long clips settle at 60
+    const size = Math.max(1, Math.round(o.chunk ?? Math.min(60, Math.max(8, Math.ceil((to - from) / (n * 4))))));
     const chunks: { from: number; to: number; file: string }[] = [];
     for (let a = from; a < to; a += size) {
       chunks.push({ from: a, to: Math.min(to, a + size), file: path.join(tmp, `seg${String(chunks.length).padStart(5, '0')}.mp4`) });

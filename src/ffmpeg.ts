@@ -15,6 +15,24 @@ export function checkFfmpeg(): void {
   if (r.error || r.status !== 0) throw new Error('shutterjs needs ffmpeg on PATH (brew install ffmpeg / apt install ffmpeg)');
 }
 
+/**
+ * Forward ffmpeg's stderr, minus one line: on macOS a pipe reports its buffered bytes as a file size, so ffmpeg
+ * sometimes logs "Truncating packet of size ..." while reading raw frames. It reads the rest on the next pass;
+ * nothing is lost.
+ */
+function quiet(proc: ChildProcess): void {
+  let rest = '';
+  proc.stderr!.setEncoding('utf8');
+  proc.stderr!.on('data', (d: string) => {
+    const lines = (rest + d).split('\n');
+    rest = lines.pop()!;
+    for (const l of lines) if (!l.startsWith('Truncating packet of size')) process.stderr.write(l + '\n');
+  });
+  proc.stderr!.on('end', () => {
+    if (rest && !rest.startsWith('Truncating packet of size')) process.stderr.write(rest + '\n');
+  });
+}
+
 /** An ffmpeg process that takes raw RGB24 frames on stdin and writes an H.264 segment. */
 export class SegmentWriter {
   private proc: ChildProcess;
@@ -26,8 +44,9 @@ export class SegmentWriter {
       'ffmpeg',
       ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${o.width}x${o.height}`, '-r', String(o.fps), '-i', '-',
         ...vf, '-c:v', 'libx264', '-preset', o.preset, '-crf', String(o.crf), '-pix_fmt', 'yuv420p', '-threads', '2', file],
-      { stdio: ['pipe', 'ignore', 'inherit'] },
+      { stdio: ['pipe', 'ignore', 'pipe'] },
     );
+    quiet(this.proc);
     this.done = new Promise((res, rej) => {
       this.proc.on('error', rej);
       this.proc.on('close', code => (code === 0 ? res() : rej(new Error(`ffmpeg exited ${code} writing ${file}`))));

@@ -1,4 +1,5 @@
 // One rendering engine: a scene, a canvas, and the shutter. Each worker process owns one.
+import { register } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Canvas, FontLibrary } from 'skia-canvas';
@@ -27,7 +28,14 @@ export interface EngineOptions {
 
 export const defaultShutter: ShutterOptions = { angle: 180, samples: 6, samplesMin: 2, samplesMax: 32, gap: 10 };
 
+let hooked = false;
+
 export async function loadScene(file: string): Promise<Scene> {
+  if (!hooked) {
+    // scenes are ES modules whatever the surrounding package.json says
+    register('./esm-hook.js', import.meta.url);
+    hooked = true;
+  }
   const mod = await import(pathToFileURL(path.resolve(file)).href);
   const s = mod.default ?? mod.scene;
   if (!isScene(s)) throw new Error(`${file}: export default scene({...}) from shutterjs`);

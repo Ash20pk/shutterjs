@@ -6,4 +6,4 @@ proprietorship counts) with fewer than 100 people, employees and contractors tog
 
 If your company is above either line, you need a commercial licence to use shutterjs.
 
-Contact: TODO
+Email ash20pk@gmail.com with your company name and roughly how many people will use it, and we'll sort out a licence.

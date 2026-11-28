@@ -4,7 +4,15 @@
   "description": "Render canvas scenes to video without a browser. GPU drawing, real shutter motion blur, parallel workers.",
   "keywords": ["video", "render", "canvas", "motion-blur", "animation", "skia", "reels", "motion-graphics"],
   "license": "PolyForm-Small-Business-1.0.0",
-  "author": "Aswin Kumar",
+  "author": "Aswin Kumar <ash20pk@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ash20pk/shutterjs.git"
+  },
+  "homepage": "https://github.com/Ash20pk/shutterjs#readme",
+  "bugs": {
+    "url": "https://github.com/Ash20pk/shutterjs/issues"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -15,13 +23,15 @@
   "bin": {
     "shutter": "dist/cli.js"
   },
-  "files": ["dist", "LICENSE.md", "COMMERCIAL.md", "README.md"],
+  "files": ["dist", "LICENSE.md", "COMMERCIAL.md", "README.md", "CHANGELOG.md"],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.6"
   },
   "scripts": {
     "build": "tsc",
     "test": "tsc && node --test test/*.test.js",
+    "bench": "tsc && node bench/bench.js",
+    "prepublishOnly": "npm test",
     "example": "tsc && node dist/cli.js render examples/hello.js --out examples/hello.mp4"
   },
   "dependencies": {

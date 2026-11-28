@@ -76,3 +76,34 @@ test('renders a small scene end to end', async () => {
   assert.ok(fs.statSync(png).size > 0);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a .js scene with import/export loads inside a commonjs package', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
+  fs.writeFileSync(path.join(dir, 'package.json'), '{ "type": "commonjs" }');
+  fs.writeFileSync(path.join(dir, 'parts.js'), `export const size = 8;`);
+  const sceneFile = path.join(dir, 'tiny.js');
+  fs.writeFileSync(sceneFile, `
+    import { scene } from ${JSON.stringify(path.resolve('dist/index.js'))};
+    import { size } from './parts.js';
+    export default scene({ width: 64, height: 48, duration: 0.5, fps: 24,
+      draw(ctx, t) { ctx.fillStyle = '#fff'; ctx.fillRect(t * 60, 10, size, size); } });`);
+  const r = await render(sceneFile, { out: path.join(dir, 'tiny.mp4'), workers: 1 });
+  assert.equal(r.frames, 12);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a short clip is split so every worker gets a chunk', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
+  const sceneFile = path.join(dir, 'tiny.mjs');
+  fs.writeFileSync(sceneFile, `
+    import { scene } from ${JSON.stringify(path.resolve('dist/index.js'))};
+    export default scene({ width: 64, height: 48, duration: 2, fps: 30,
+      draw(ctx, t) { ctx.fillStyle = '#fff'; ctx.fillRect(t * 20, 10, 8, 8); } });`);
+  const out = path.join(dir, 'tiny.mp4');
+  const r = await render(sceneFile, { out, workers: 4 });
+  assert.equal(r.frames, 60);
+  const probe = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries',
+    'stream=nb_read_frames', '-of', 'csv=p=0', out]).toString().trim();
+  assert.equal(probe, '60');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
