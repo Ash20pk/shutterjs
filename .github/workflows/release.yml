@@ -1,0 +1,96 @@
+name: release
+
+# Push a tag like v0.2.0 (or v0.2.0-beta.1 for a prerelease) and this publishes that version to npm and creates the
+# GitHub release. See RELEASING.md.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      npm_tag: ${{ steps.v.outputs.npm_tag }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        name: Tag, package.json and CHANGELOG agree
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::tag v$tag does not match package.json version $pkg"; exit 1
+          fi
+          if ! grep -qxF "## $pkg" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $pkg' section"; exit 1
+          fi
+          echo "version=$pkg" >> "$GITHUB_OUTPUT"
+          case "$pkg" in
+            *-*) echo "npm_tag=next" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "npm_tag=latest" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  test:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: publish to npm and GitHub
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/shutterjs/v/${{ needs.check.outputs.version }}
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # npm provenance
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm run build
+      - run: npm pack
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+          NPM_TAG: ${{ needs.check.outputs.npm_tag }}
+          PUBLIC_REPO: ${{ !github.event.repository.private }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "::error::the NPM_TOKEN secret is not set"; exit 1; fi
+          if [ "$(npm view "shutterjs@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "shutterjs@$VERSION is already on npm, skipping (re-run after a failed release step)"; exit 0
+          fi
+          # provenance links the package to this build; npm only accepts it from a public repository
+          provenance=""; [ "$PUBLIC_REPO" = "true" ] && provenance="--provenance"
+          # tests already ran in the test job, so skip prepublishOnly here
+          npm publish shutterjs-"$VERSION".tgz --access public --tag "$NPM_TAG" --ignore-scripts $provenance
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          # the release notes are this version's section of CHANGELOG.md
+          awk -v h="## $VERSION" '$0 == h { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "release v$VERSION already exists, uploading the tarball only"
+            gh release upload "v$VERSION" shutterjs-"$VERSION".tgz --clobber
+            exit 0
+          fi
+          flag=""; [ "$PRERELEASE" = "true" ] && flag="--prerelease"
+          gh release create "v$VERSION" shutterjs-"$VERSION".tgz --title "v$VERSION" --notes-file notes.md --verify-tag $flag
