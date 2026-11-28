@@ -1,6 +1,6 @@
 ---
 name: shutterjs
-description: Direct and build a video from code with shutterjs. Given a brief ("a 15 second launch video for my app", "explain binary search as a reel", "animate this chart"), pitch a few angles, then build the one that is picked as a JavaScript scene drawn on a canvas and render it to an mp4 with real motion blur and sound, no browser. Use when asked to make, direct, render or edit a video, reel, short, launch clip, product demo, explainer, animated chart, title card or motion graphic from code, or when a project already has shutterjs scenes.
+description: Make a launch video from a prompt with shutterjs. Given a brief ("a 15 second launch video for my app", "announce our new feature", "a product demo for the landing page"), pitch a few angles, then build the one that is picked as a JavaScript scene (the product's interface rebuilt on a canvas, kinetic type, a pointer, sound) and render it to mp4 or GIF in vertical, wide and square, with real motion blur and no browser. Use when asked to make, direct, render or edit a launch video, product video, feature announcement, demo, promo, teaser, reel, short, explainer, animated chart or motion graphic from code, or when a project already has shutterjs scenes.
 ---
 
 # shutterjs
@@ -11,6 +11,8 @@ Never hand back a clip you have not checked.
 
 Reference pages, next to this file. Read the one you need before using that part of the library:
 
+- `launch.md`: **read first for any launch, product or feature video**: structures by length, hooks, the three
+  formats from one file, the look (`brand`, `backdrop`), headline, callout and end card
 - `moves.md`: entrances, kinetic type, carries, the pointer, hand-drawn marks, camera, shot transitions
 - `ui.md`: rebuilding an interface (layout, buttons, fields, phone and window frames) and using screenshots
 - `sound.md`: effects, voice-over, subtitles, music
@@ -145,6 +147,8 @@ hear the soundtrack: say so, and say what is on it.
 
 ## Things that go wrong
 
+- **The result happens while the pointer is somewhere else.** The pointer must be on the control at the moment it
+  changes: give the stop the same `at` as the reaction and keep it there until the reaction has started.
 - **Text off screen.** `fitFont(ctx, text, maxWidth, size)` or `kinetic(..., { maxWidth })`. On vertical video keep
   text inside x 80 to 1000 and y 250 to 1500: phone UI covers the top and bottom.
 - **State leaking between elements.** Wrap each element in `ctx.save()` / `ctx.restore()`; `pose()` does it for you.

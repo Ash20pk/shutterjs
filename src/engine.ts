@@ -1,10 +1,10 @@
 // One rendering engine: a scene, a canvas, and the shutter. Each worker process owns one.
 import { register } from 'node:module';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Canvas, FontLibrary } from 'skia-canvas';
 import type { CanvasRenderingContext2D } from 'skia-canvas';
-import { isScene, type Scene, type FrameInfo } from './scene.js';
+import { FORMATS, formatEnv, isScene, type FormatName, type Scene, type FrameInfo } from './scene.js';
 import { Accumulator, openTime, rgbaToRgb, sameBytes, sampleTimes, samplesFor } from './shutter.js';
 
 export interface ShutterOptions {
@@ -30,14 +30,29 @@ export const defaultShutter: ShutterOptions = { angle: 180, samples: 6, samplesM
 
 let hooked = false;
 
-export async function loadScene(file: string): Promise<Scene> {
+/** Inter ships with the package, so type looks the same on every machine. Scenes can use the family name 'Inter'. */
+export function useBundledFonts(): void {
+  if (!FontLibrary.has('Inter')) FontLibrary.use('Inter', [fileURLToPath(new URL('../fonts/Inter.woff2', import.meta.url))]);
+}
+
+/**
+ * Load a scene file. Its default export is a scene, or a function that makes one for a format:
+ * `export default ({ format, width, height, safe }) => scene({ width, height, ... })`.
+ */
+export async function loadScene(file: string, format?: FormatName): Promise<Scene> {
   if (!hooked) {
     // scenes are ES modules whatever the surrounding package.json says
     register('./esm-hook.js', import.meta.url);
     hooked = true;
   }
+  useBundledFonts();
   const mod = await import(pathToFileURL(path.resolve(file)).href);
-  const s = mod.default ?? mod.scene;
+  let s = mod.default ?? mod.scene;
+  if (typeof s === 'function') s = await s(formatEnv(format ?? 'tall'));
+  else if (format && isScene(s) && (s.width !== FORMATS[format].width || s.height !== FORMATS[format].height)) {
+    throw new Error(`${file} is a fixed ${s.width}x${s.height} scene: to render other formats, export a function, ` +
+      'export default ({ width, height, format }) => scene({ width, height, ... })');
+  }
   if (!isScene(s)) throw new Error(`${file}: export default scene({...}) from shutterjs`);
   return s;
 }
@@ -64,6 +79,7 @@ export interface Engine {
 }
 
 export async function createEngine(scene: Scene, opts: EngineOptions): Promise<Engine> {
+  useBundledFonts();
   for (const [family, files] of Object.entries(scene.fonts ?? {})) {
     FontLibrary.use(family, (Array.isArray(files) ? files : [files]).map(f => path.resolve(f)));
   }

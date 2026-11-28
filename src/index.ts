@@ -14,3 +14,7 @@ export {
   mix, synth, writeSoundtrack, voiceTrack, captionsFor, audioDuration, hasSound, SFX_NAMES,
   type Sfx, type SoundEvent, type SoundSpec, type VoiceClip, type VoiceLine, type VoiceTrack, type MusicBed,
 } from './sound.js';
+export { brand, backdrop, glow, mixColor, alpha, type Look, type BrandOptions, type BackdropOptions } from './look.js';
+export { headline, pill, callout, wordmark, endCard, type HeadlineOptions, type CalloutOptions, type EndCardOptions } from './launch.js';
+export { FORMATS, formatEnv, type FormatName, type FormatEnv } from './scene.js';
+export { useBundledFonts } from './engine.js';

@@ -21,3 +21,7 @@ First release.
 - Sound: `scene({ sound })` with ten synthesised effects, voice lines, subtitles and a music bed, mixed on render.
   `shutter sound` exports the mix.
 - `shutter check`: a pacing check for dead stretches, pops, slideshow-style clips and silent hits.
+- Launch kit: `brand` and `backdrop` for the look, `headline`, `pill`, `callout`, `wordmark` and a complete `endCard`.
+  Inter ships with the package as the default typeface.
+- Formats: export a scene as a function and render it `--format tall`, `wide`, `square` or `all`.
+- GIF and WebM output, chosen by the file extension.

@@ -4,9 +4,10 @@ import { createEngine, loadScene, type Engine, type EngineOptions } from './engi
 import { SegmentWriter, type EncodeOptions } from './ffmpeg.js';
 
 import type { SoundSpec } from './sound.js';
+import type { FormatName } from './scene.js';
 
 export type ToWorker =
-  | { type: 'init'; scene: string; engine: EngineOptions }
+  | { type: 'init'; scene: string; engine: EngineOptions; format?: FormatName }
   | { type: 'chunk'; from: number; to: number; file: string; encode: Omit<EncodeOptions, 'width' | 'height' | 'fps'> }
   | { type: 'still'; frame: number; file: string };
 
@@ -22,7 +23,7 @@ let engine: Engine | null = null;
 
 async function handle(m: ToWorker): Promise<void> {
   if (m.type === 'init') {
-    engine = await createEngine(await loadScene(m.scene), m.engine);
+    engine = await createEngine(await loadScene(m.scene, m.format), m.engine);
     send({ type: 'ready', width: engine.width, height: engine.height, fps: engine.fps, frames: engine.frames,
       duration: engine.scene.duration, renderer: engine.renderer, sceneWidth: engine.scene.width, sceneHeight: engine.scene.height,
       cuts: engine.scene.cuts, sound: engine.scene.sound });

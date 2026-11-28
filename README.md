@@ -1,14 +1,52 @@
 # shutterjs
 
-Render canvas scenes to video without a browser. Your scene is a function of time that draws on a canvas;
-shutterjs draws it on the GPU with Skia, adds real shutter motion blur, splits the work across processes and hands you an mp4.
-
-No Chrome, no Puppeteer, no screenshots. On an M4 MacBook the 1080x1920 examples render at 40 to 80 fps with
-motion blur on ([numbers below](#speed)).
+Launch videos from code. Describe what you are launching to your coding agent, pick one of the angles it pitches,
+and get the video: your product's interface rebuilt and animated, kinetic type, a pointer that drives it, sound,
+real motion blur. In vertical, wide and square from one file, as mp4 or GIF.
 
 ```bash
 npm install shutterjs
+npx shutter skill          # teach Claude Code, Codex and other agents how to direct and build with it
 ```
+
+> "Make a 12 second launch video for my app. It turns rambling voice memos into a tidy to-do list."
+
+The agent comes back with three directions, each with its first second, its beats and its last frame. You pick.
+It writes one JavaScript file, checks its own pacing and frames, and renders. Ten seconds of video takes about
+five seconds to render on a laptop, so changing your mind is cheap.
+
+Under it is a renderer you can use directly: a scene is a function of time that draws on a canvas, drawn on the GPU
+with Skia, blurred with a real shutter, split across processes. No Chrome, no Puppeteer, no screen recording.
+On an M4 MacBook the 1080x1920 examples render at 40 to 80 fps with motion blur on ([numbers below](#speed)).
+
+## A launch video in one file
+
+[`examples/launch.js`](examples/launch.js) is a complete one for a made-up app: a typed hook, the app on a phone, a
+pointer pressing a button, the result counting up, a push in, an end card with the call to action, and a soundtrack.
+
+```bash
+npx shutter render examples/launch.js --out launch.mp4 --format all    # launch-tall.mp4, launch-wide.mp4, launch-square.mp4
+npx shutter render examples/launch.js --out launch.gif --format wide   # for a README or a gallery
+```
+
+```js
+import { scene, timeline, brand, backdrop, headline, endCard } from 'shutterjs';
+
+export default ({ width: W, height: H, safe }) => {          // called once per format
+  const look = brand({ accent: '#6c7dff' });                 // one accent, one typeface (Inter ships with it)
+  const tl = timeline([
+    { name: 'hook', dur: 2.5, draw: (ctx, t) => headline(ctx, 'Splitting the bill\ntakes one tap.', t, look, { box: safe, at: -0.25, accent: ['one'] }) },
+    { name: 'end', dur: 2.5, transition: 'zoom', draw: (ctx, t) => endCard(ctx, t, look, { width: W, height: H, name: 'Tally', tagline: 'Split it in one tap', cta: 'Get Tally free', url: 'tally.app' }) },
+  ], { width: W, height: H });
+  return scene({
+    width: W, height: H, duration: tl.duration, cuts: tl.cuts, motion: tl.motion,
+    draw(ctx, t, info) { backdrop(ctx, t, look, { width: W, height: H }); tl.draw(ctx, t, info); },
+    sound: { events: [{ at: tl.start('end') - 0.1, sound: 'whoosh' }, { at: tl.start('end') + 0.25, sound: 'thud' }] },
+  });
+};
+```
+
+## The renderer on its own
 
 ```js
 // hello.js

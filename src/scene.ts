@@ -70,3 +70,38 @@ export function isScene(x: unknown): x is Scene {
 
 /** Total frames at a given fps. */
 export const frameCount = (s: Pick<Scene, 'duration'>, fps: number): number => Math.round(s.duration * fps);
+
+// ---------------------------------------------------------------------------------------------------- formats
+
+export type FormatName = 'tall' | 'wide' | 'square';
+
+/** The three shapes a launch needs: reels and shorts, the web and X, and feeds. */
+export const FORMATS: Record<FormatName, { width: number; height: number }> = {
+  tall: { width: 1080, height: 1920 },
+  wide: { width: 1920, height: 1080 },
+  square: { width: 1080, height: 1080 },
+};
+
+export interface FormatEnv {
+  format: FormatName;
+  width: number;
+  height: number;
+  tall: boolean;
+  wide: boolean;
+  square: boolean;
+  /** where text and anything that must be read should stay: clear of phone UI on tall video, of edges elsewhere */
+  safe: { x: number; y: number; w: number; h: number };
+  /** pick a value by format: pick({ tall: 120, wide: 96, square: 100 }); a missing one falls back to `tall` */
+  pick<T>(by: Partial<Record<FormatName, T>> & { tall: T }): T;
+}
+
+/** What a scene function is called with. */
+export function formatEnv(format: FormatName): FormatEnv {
+  const f = FORMATS[format];
+  if (!f) throw new Error(`unknown format "${format}": use tall, wide or square`);
+  const safe = format === 'tall' ? { x: 80, y: 250, w: 920, h: 1250 } : format === 'wide' ? { x: 120, y: 90, w: 1680, h: 900 } : { x: 80, y: 90, w: 920, h: 900 };
+  return {
+    format, ...f, tall: format === 'tall', wide: format === 'wide', square: format === 'square', safe,
+    pick: by => by[format] ?? by.tall,
+  };
+}

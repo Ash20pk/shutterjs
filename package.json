@@ -1,8 +1,8 @@
 {
   "name": "shutterjs",
   "version": "0.1.0",
-  "description": "Render canvas scenes to video without a browser. GPU drawing, real shutter motion blur, parallel workers.",
-  "keywords": ["video", "render", "canvas", "motion-blur", "animation", "skia", "reels", "motion-graphics"],
+  "description": "Launch videos from code. Brief your coding agent, pick an angle, get the video: rebuilt product UI, kinetic type, sound and real motion blur, rendered without a browser.",
+  "keywords": ["launch-video", "product-video", "video", "render", "canvas", "motion-blur", "animation", "motion-graphics", "skia", "reels", "agent-skill", "claude-code"],
   "license": "PolyForm-Small-Business-1.0.0",
   "author": "Aswin Kumar <ash20pk@gmail.com>",
   "repository": {
@@ -23,7 +23,7 @@
   "bin": {
     "shutter": "dist/cli.js"
   },
-  "files": ["dist", "skill", "LICENSE.md", "COMMERCIAL.md", "README.md", "CHANGELOG.md"],
+  "files": ["dist", "skill", "fonts", "LICENSE.md", "COMMERCIAL.md", "README.md", "CHANGELOG.md"],
   "engines": {
     "node": ">=20.6"
   },

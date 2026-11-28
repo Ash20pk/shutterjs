@@ -2,10 +2,12 @@
 // Dead stretches, pops that should have been cuts or moves, a clip that is stills with jumps between them
 // (a slideshow), an empty first frame, moments that land without a sound.
 import { createEngine, defaultShutter, loadScene } from './engine.js';
+import type { FormatName } from './scene.js';
 
 export interface CheckOptions {
   /** longest stretch where nothing moves before it is flagged, seconds; default 1.2 */
   maxStill?: number;
+  format?: FormatName;
   /** width the clip is watched at; default 240 */
   width?: number;
   gpu?: boolean;
@@ -50,7 +52,7 @@ export function sparkline(activity: readonly number[], cols = 60): string {
 }
 
 export async function check(sceneFile: string, o: CheckOptions = {}): Promise<CheckResult> {
-  const scene = await loadScene(sceneFile);
+  const scene = await loadScene(sceneFile, o.format);
   const scale = Math.min(1, (o.width ?? 240) / scene.width);
   const engine = await createEngine(scene, { scale, gpu: o.gpu ?? true, shutter: { ...defaultShutter, angle: 0 } });
   const { fps, frames } = engine;

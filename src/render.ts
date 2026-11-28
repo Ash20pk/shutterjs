@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultShutter, type ShutterOptions } from './engine.js';
-import { checkFfmpeg, stitch } from './ffmpeg.js';
+import { checkFfmpeg, convert, stitch } from './ffmpeg.js';
 import { hasSound, writeSoundtrack } from './sound.js';
+import type { FormatName } from './scene.js';
 import type { FromWorker, ToWorker } from './worker.js';
 
 export interface RenderOptions {
@@ -32,6 +33,11 @@ export interface RenderOptions {
   resize?: [number, number];
   /** soundtrack to mux in */
   audio?: string;
+  /** for .gif output: width in pixels (default 540) and frames a second (default 20) */
+  gifWidth?: number;
+  gifFps?: number;
+  /** for scenes exported as a function of the format: 'tall' (default), 'wide' or 'square' */
+  format?: FormatName;
   /** false leaves the scene's own sound out */
   sound?: boolean;
   onProgress?: (p: Progress) => void;
@@ -108,7 +114,7 @@ export async function render(scene: string, o: RenderOptions): Promise<RenderRes
   const out = path.resolve(o.out);
   const tmp = fs.mkdtempSync(path.join(path.dirname(out), '.shutter-'));
   try {
-    const ready = await Promise.all(workers.map(w => w.ask<Extract<FromWorker, { type: 'ready' }>>({ type: 'init', scene, engine: engineOptions(o, gpu) })));
+    const ready = await Promise.all(workers.map(w => w.ask<Extract<FromWorker, { type: 'ready' }>>({ type: 'init', scene, format: o.format, engine: engineOptions(o, gpu) })));
     const meta = ready[0];
     const from = Math.max(0, o.from ?? 0);
     const to = Math.min(meta.frames, o.to ?? meta.frames);
@@ -139,7 +145,10 @@ export async function render(scene: string, o: RenderOptions): Promise<RenderRes
     // an audio file given to render wins; otherwise the scene's own sound spec is mixed
     let audio = o.audio ? path.resolve(o.audio) : undefined;
     if (!audio && o.sound !== false && hasSound(meta.sound)) audio = writeSoundtrack(meta.sound, meta.duration, path.join(tmp, 'mix.wav'));
-    stitch(list, out, (to - from) / meta.fps, audio, from / meta.fps);
+    const direct = /\.(mp4|mov|m4v)$/i.test(out);
+    const video = direct ? out : path.join(tmp, "final.mp4");
+    stitch(list, video, (to - from) / meta.fps, audio, from / meta.fps);
+    if (!direct) convert(video, out, { gifWidth: o.gifWidth, gifFps: o.gifFps });
     return {
       out, frames: to - from, width: o.resize?.[0] ?? meta.width, height: o.resize?.[1] ?? meta.height, fps: meta.fps,
       seconds: (performance.now() - t0) / 1000, samples, stills, renderer: meta.renderer,
@@ -154,7 +163,7 @@ export async function render(scene: string, o: RenderOptions): Promise<RenderRes
 export async function still(scene: string, at: number, file: string, o: Omit<RenderOptions, 'out'> = {}): Promise<string> {
   const w = new Worker(scene);
   try {
-    const meta = await w.ask<Extract<FromWorker, { type: 'ready' }>>({ type: 'init', scene, engine: engineOptions(o as RenderOptions, o.gpu ?? true) });
+    const meta = await w.ask<Extract<FromWorker, { type: 'ready' }>>({ type: 'init', scene, format: o.format, engine: engineOptions(o as RenderOptions, o.gpu ?? true) });
     const frame = Math.min(meta.frames - 1, Math.max(0, Math.round(at * meta.fps)));
     await w.ask({ type: 'still', frame, file: path.resolve(file) });
     return path.resolve(file);
@@ -183,7 +192,7 @@ export async function sheet(scene: string, file: string, o: SheetOptions = {}): 
   const tmp = fs.mkdtempSync(path.join(path.dirname(out), '.shutter-'));
   const w = new Worker(scene);
   try {
-    const meta = await w.ask<Extract<FromWorker, { type: 'ready' }>>({ type: 'init', scene, engine: engineOptions(o as RenderOptions, o.gpu ?? true) });
+    const meta = await w.ask<Extract<FromWorker, { type: 'ready' }>>({ type: 'init', scene, format: o.format, engine: engineOptions(o as RenderOptions, o.gpu ?? true) });
     const count = Math.max(1, Math.round(o.count ?? 12));
     const times = o.at?.length ? o.at : Array.from({ length: count }, (_, i) => ((i + 0.5) * meta.duration) / count);
     const cols = Math.max(1, Math.min(times.length, Math.round(o.cols ?? 4)));

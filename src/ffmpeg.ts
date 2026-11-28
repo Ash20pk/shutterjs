@@ -74,3 +74,20 @@ export function stitch(listFile: string, out: string, duration: number, audio?: 
   const r = spawnSync('ffmpeg', args, { stdio: ['ignore', 'ignore', 'inherit'] });
   if (r.status !== 0) throw new Error('ffmpeg stitch failed');
 }
+
+/** Turn the finished mp4 into a GIF (for a README or a gallery) or a WebM (for a web page). */
+export function convert(mp4: string, out: string, o: { gifWidth?: number; gifFps?: number } = {}): void {
+  const ext = out.toLowerCase().split('.').pop();
+  let args: string[];
+  if (ext === 'gif') {
+    // a palette made from this clip, so gradients band as little as a GIF allows
+    const vf = `fps=${o.gifFps ?? 20},scale=${o.gifWidth ?? 540}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a`;
+    args = ['-v', 'error', '-y', '-i', mp4, '-filter_complex', vf, '-loop', '0', out];
+  } else if (ext === 'webm') {
+    args = ['-v', 'error', '-y', '-i', mp4, '-c:v', 'libvpx-vp9', '-crf', '30', '-b:v', '0', '-row-mt', '1', '-c:a', 'libopus', out];
+  } else {
+    throw new Error(`cannot write .${ext}: use .mp4, .gif or .webm`);
+  }
+  const r = spawnSync('ffmpeg', args, { stdio: ['ignore', 'ignore', 'inherit'] });
+  if (r.status !== 0) throw new Error(`ffmpeg could not write ${out}`);
+}

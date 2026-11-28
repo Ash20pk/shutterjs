@@ -87,11 +87,11 @@ export interface Theme {
 export const themes: Record<'light' | 'dark', Theme> = {
   light: {
     bg: '#f4f5f7', surface: '#ffffff', raised: '#eef0f3', line: '#dfe2e7', text: '#14171c', muted: '#6b7280',
-    accent: '#2f6bff', onAccent: '#ffffff', good: '#1faa6b', bad: '#e5484d', radius: 16, font: 'sans-serif',
+    accent: '#2f6bff', onAccent: '#ffffff', good: '#1faa6b', bad: '#e5484d', radius: 16, font: 'Inter',
   },
   dark: {
     bg: '#0d0f14', surface: '#171a21', raised: '#21252e', line: '#2c313c', text: '#eef0f4', muted: '#8a92a0',
-    accent: '#5b8cff', onAccent: '#ffffff', good: '#3ecf8e', bad: '#ff6369', radius: 16, font: 'sans-serif',
+    accent: '#5b8cff', onAccent: '#ffffff', good: '#3ecf8e', bad: '#ff6369', radius: 16, font: 'Inter',
   },
 };
 

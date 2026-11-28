@@ -212,3 +212,35 @@ test('check: flags a slideshow and a pop, passes a clip that keeps moving', asyn
   assert.ok(good.stillShare < 0.05);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('formats: one scene function renders tall, wide and square; a GIF comes out by extension', async () => {
+  const m = await import('../dist/index.js');
+  assert.deepEqual(m.formatEnv('wide').pick({ tall: 1, square: 3 }), 1, 'a missing format falls back to tall');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
+  const sceneFile = path.join(dir, 'multi.mjs');
+  fs.writeFileSync(sceneFile, `
+    import { scene, brand, backdrop, headline, endCard } from ${JSON.stringify(path.resolve('dist/index.js'))};
+    export default ({ width, height, safe }) => {
+      const look = brand({ accent: '#ff5a36' });
+      return scene({ width, height, duration: 0.5, fps: 12, draw(ctx, t) {
+        backdrop(ctx, t, look, { width, height, kind: 'grid' });
+        headline(ctx, 'Ship it', t, look, { box: safe, at: -0.2 });
+        endCard(ctx, t, look, { width, height, name: 'Acme', tagline: 'It works', cta: 'Try it', url: 'acme.test' });
+      } });
+    };`);
+  for (const [format, size] of [['tall', '1080,1920'], ['wide', '1920,1080'], ['square', '1080,1080']]) {
+    const out = path.join(dir, format + '.mp4');
+    await render(sceneFile, { out, format, workers: 1, scale: 0.25, shutter: { angle: 0 } });
+    const probe = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', out]).toString().trim();
+    assert.equal(probe, size.split(',').map(n => n / 4).join(','));
+  }
+  const gif = path.join(dir, 'out.gif');
+  await render(sceneFile, { out: gif, format: 'square', workers: 1, scale: 0.25, gifWidth: 120 });
+  assert.equal(fs.readFileSync(gif).subarray(0, 3).toString(), 'GIF');
+
+  const look = m.brand({ accent: '#ffe066', mode: 'light' });
+  assert.equal(look.onAccent, '#111318', 'dark text on a light accent');
+  assert.equal(look.font, 'Inter');
+  assert.equal(look.type(800, 120), '800 120px Inter');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
