@@ -1,6 +1,6 @@
-# Moves
+# Animation
 
-Everything here is imported from 'shutterjs' and is a pure function of time.
+Everything here is imported from 'shutterjs'. All of it is stateless: you pass the time, it returns what to draw.
 
 ## Poses: entrances and exits
 
@@ -23,23 +23,21 @@ pose(ctx, m(t), cx, cy, () => drawCard(ctx));           // (cx, cy): the point i
 Options: `{ at, distance, spring: { stiffness, damping } }`. Before `at` the thing is invisible.
 
 Exits: `exit.fade`, `exit.sink`, `exit.lift`, `exit.left`, `exit.right`, `exit.shrink` with `{ at, dur, distance }`.
-In and out together: `both(enter.rise({ at: 1 }), exit.lift({ at: 4 }))`.
+In and out together: `combine(enter.rise({ at: 1 }), exit.lift({ at: 4 }))`.
 
 Stagger a group: `items.forEach((it, i) => pose(ctx, enter.pop({ at: 1 + i * 0.08 })(t), ...))`.
 
 `pulse(t, at, dur = 0.24)` is a 0 → 1 → 0 bump: the squash of a pressed button, the kick of a number that just
 changed (`scale: 1 + 0.04 * pulse(t, at)`).
 
-`travel(move, t0, t1, size)` gives how far a move carries something, for your `motion()` hint.
-
-## Kinetic type
+## Text that arrives
 
 Set `ctx.font` and `ctx.fillStyle` first. (x, y) is the first baseline.
 
 ```js
 ctx.font = 'bold 110px sans-serif';
 ctx.fillStyle = '#fff';
-const box = kinetic(ctx, 'Splitting the bill takes one tap.', W / 2, 800, t, {
+const box = reveal(ctx, 'Splitting the bill takes one tap.', W / 2, 800, t, {
   at: 0.2,                 // first piece arrives
   gap: 0.07,               // seconds between pieces
   by: 'word',              // or 'char', 'line'
@@ -57,12 +55,12 @@ const box = kinetic(ctx, 'Splitting the bill takes one tap.', W / 2, 800, t, {
 - `counter(tf, at, dur, from, to)` → a number easing between two values. Pass the frame's time, then format it:
   `'$' + counter(tf, 2, 0.7, 0, 28).toFixed(2)`.
 
-## Carries
+## Morphs
 
-Instead of one thing vanishing and another appearing, the same thing travels.
+One element glides and resizes into the next place it is needed.
 
 ```js
-const box = carry(listRow, heroCard, t, { at: 2.4 });   // a Rect { x, y, w, h } springing from one to the other
+const box = morph(listRow, heroCard, t, { at: 2.4 });   // a Rect { x, y, w, h } springing from one to the other
 ui.panel(ctx, box);
 ```
 
@@ -71,7 +69,7 @@ ui.panel(ctx, box);
 ## The pointer
 
 A pointer makes things happen. Give it stops; it leaves early enough to arrive on time, and presses on arrival.
-Fire the reaction at the same time as the stop, so the press is seen to cause it.
+Fire the reaction at the same time as the stop, so the press and its result read as one event.
 
 ```js
 const PRESS = 2.2;
@@ -85,7 +83,7 @@ ripple(ctx, btn.x, btn.y, t, PRESS, { radius: 140 });
 drawPointer(ctx, pointer(STOPS, t), { size: 70 });
 ```
 
-`pointer()` returns `{ x, y, press, alpha }`; use `x, y` in `motion()`.
+`pointer()` returns `{ x, y, press, alpha }`.
 
 ## Marks: a teacher's pen
 
@@ -131,5 +129,5 @@ Each shot's `draw(ctx, t, info, tf)` gets its own clock starting at 0 (`tf` is t
 `transition` is how a shot arrives: `'cut'` (default, declared in `tl.cuts`), `'fade'`, `'push-left'`, `'push-right'`,
 `'push-up'`, `'push-down'`, `'zoom'`. During a transition both shots are on screen and the outgoing one keeps running.
 
-`tl.duration`, `tl.cuts`, `tl.draw`, `tl.motion` go straight into `scene()`. `tl.start('app')` is when that shot
+`tl.duration`, `tl.cuts`, `tl.draw` go straight into `scene()`. `tl.start('app')` is when that shot
 begins: use it to place sounds.

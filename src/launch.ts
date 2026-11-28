@@ -3,7 +3,7 @@
 import type { CanvasRenderingContext2D, Image } from 'skia-canvas';
 import { clamp, ease, progress } from './anim.js';
 import { alpha, type Look } from './look.js';
-import { arrowOn, enter, fitFont, kinetic, pose, wrapLines, type Move, type Rect } from './moves.js';
+import { arrowOn, enter, fitFont, reveal, pose, wrapLines, type Anim, type Rect } from './animate.js';
 
 type C = CanvasRenderingContext2D;
 
@@ -20,7 +20,7 @@ export interface HeadlineOptions {
   /** words set in the accent colour */
   accent?: string[];
   colour?: string;
-  move?: (at: number, index: number) => Move;
+  move?: (at: number, index: number) => Anim;
   out?: number;
 }
 
@@ -50,7 +50,7 @@ export function headline(ctx: C, text: string, t: number, look: Look, o: Headlin
   let width = 0;
   let end = at;
   lines.forEach((l, i) => {
-    const r = kinetic(ctx, l, x, y0 + i * lh, t, { at, gap, by: o.by, align, accent, move: o.move, out: o.out });
+    const r = reveal(ctx, l, x, y0 + i * lh, t, { at, gap, by: o.by, align, accent, move: o.move, out: o.out });
     width = Math.max(width, r.width);
     end = r.end;
     at += (o.by === 'line' ? 1 : l.split(/\s+/).length) * gap + 0.06;
@@ -219,7 +219,7 @@ export function endCard(ctx: C, t: number, look: Look, o: EndCardOptions): void 
     ctx.font = look.type(500, tagSize);
     ctx.letterSpacing = look.tracking(tagSize);
     ctx.fillStyle = look.muted;
-    kinetic(ctx, o.tagline, W / 2, y + tagSize * 1.1, t, { at: at + 0.35, gap: 0.06, maxWidth: W * 0.8 });
+    reveal(ctx, o.tagline, W / 2, y + tagSize * 1.1, t, { at: at + 0.35, gap: 0.06, maxWidth: W * 0.8 });
     ctx.restore();
     y += rows[1];
   }

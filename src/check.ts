@@ -1,6 +1,5 @@
 // The pacing check: watches the clip at low resolution and reports what a viewer would feel but a still frame hides.
-// Dead stretches, pops that should have been cuts or moves, a clip that is stills with jumps between them
-// (a slideshow), an empty first frame, moments that land without a sound.
+// Dead stretches, pops that should have been cuts or transitions, a clip that is mostly held frames, an empty first frame, moments that land without a sound.
 import { createEngine, defaultShutter, loadScene } from './engine.js';
 import type { FormatName } from './scene.js';
 
@@ -19,7 +18,7 @@ export interface Finding {
   at: number;
   /** end of the stretch, for findings that cover one */
   to?: number;
-  code: 'empty-open' | 'still' | 'pop' | 'slideshow' | 'silent-hit' | 'late-start' | 'no-sound';
+  code: 'empty-open' | 'still' | 'pop' | 'static' | 'silent-hit' | 'late-start' | 'no-sound';
   message: string;
 }
 
@@ -144,16 +143,16 @@ export async function check(sceneFile: string, o: CheckOptions = {}): Promise<Ch
   }
   hits.sort((a, b) => a - b);
 
-  // slideshow: mostly still, and what change there is comes as replacements rather than moves
+  // static: mostly held frames, and what change there is arrives as jumps
   const moving = activity.filter(a => a >= STILL).length;
   const jumps = scene.cuts.length + pops;
   if (frames / fps >= 3 && stillShare > 0.6) {
     findings.push({
-      level: 'error', at: 0, code: 'slideshow',
-      message: `${Math.round(stillShare * 100)}% of the clip is still frames${jumps ? ` joined by ${jumps} cut${jumps > 1 ? 's' : ''}` : ''}: it will read as a slideshow. Stagger entrances, carry elements between shots, keep the camera drifting`,
+      level: 'error', at: 0, code: 'static',
+      message: `${Math.round(stillShare * 100)}% of the clip is still frames${jumps ? ` joined by ${jumps} cut${jumps > 1 ? 's' : ''}` : ''}: most of it is held frames, so it will feel like stills, not video. Stagger what arrives, link shots with a transition or a morph, keep the camera drifting`,
     });
   } else if (frames / fps >= 3 && jumps >= 3 && moving / frames < 0.5) {
-    findings.push({ level: 'warn', at: 0, code: 'slideshow', message: `${jumps} cuts and movement on under half the frames: closer to a slideshow than a clip` });
+    findings.push({ level: 'warn', at: 0, code: 'static', message: `${jumps} cuts and movement on under half the frames: it will feel like stills, not video` });
   }
 
   // sound

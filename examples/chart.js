@@ -85,9 +85,4 @@ export default scene({
     closing(ctx, t);
     ctx.restore();
   },
-  motion(t0, t1) {
-    const pan = Math.abs(camX(t1) - camX(t0));
-    const bars = Math.max(...BARS.map((b, i) => ((BASE - TOP) * b.value * Math.abs(grow(i, t1) - grow(i, t0))) / 100));
-    return Math.max(pan, bars);
-  },
 });

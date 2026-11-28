@@ -36,7 +36,7 @@ function shotOne(ctx, t) {
   ctx.fillText('shutterjs', 0, 0);
   ctx.font = '48px sans-serif';
   ctx.fillStyle = 'rgba(234,246,255,0.7)';
-  ctx.fillText('no browser, real motion blur', 0, 90);
+  ctx.fillText('no browser, blur like a camera', 0, 90);
   ctx.restore();
 }
 
@@ -73,10 +73,5 @@ export default scene({
   draw(ctx, t) {
     if (t < CUT) shotOne(ctx, t);
     else shotTwo(ctx, t);
-  },
-  // how far the fastest thing moves in [t0, t1]: lets quiet frames take 2 samples and the whip take 16
-  motion(t0, t1) {
-    if (t0 < CUT) return Math.abs(dotX(Math.min(t1, CUT)) - dotX(t0)) + 260 * Math.abs(springAt(t1, 1, { stiffness: 220, damping: 14 }) - springAt(t0, 1, { stiffness: 220, damping: 14 }));
-    return 200 * (t1 - t0) * 30; // the tiles: generous, they spin
   },
 });

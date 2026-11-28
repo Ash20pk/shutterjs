@@ -1,6 +1,6 @@
 ---
 name: shutterjs
-description: Make a launch video from a prompt with shutterjs. Given a brief ("a 15 second launch video for my app", "announce our new feature", "a product demo for the landing page"), pitch a few angles, then build the one that is picked as a JavaScript scene (the product's interface rebuilt on a canvas, kinetic type, a pointer, sound) and render it to mp4 or GIF in vertical, wide and square, with real motion blur and no browser. Use when asked to make, direct, render or edit a launch video, product video, feature announcement, demo, promo, teaser, reel, short, explainer, animated chart or motion graphic from code, or when a project already has shutterjs scenes.
+description: Make a launch video from a prompt with shutterjs. Given a brief ("a 15 second launch video for my app", "announce our new feature", "a product demo for the landing page"), pitch a few angles, then build the one that is picked as a JavaScript scene (the product's interface rebuilt on a canvas, reveal type, a pointer, sound) and render it to mp4 or GIF in vertical, wide and square, with camera-style motion blur and no browser. Use when asked to make, direct, render or edit a launch video, product video, feature announcement, demo, promo, teaser, reel, short, explainer, animated chart or motion graphic from code, or when a project already has shutterjs scenes.
 ---
 
 # shutterjs
@@ -13,7 +13,7 @@ Reference pages, next to this file. Read the one you need before using that part
 
 - `launch.md`: **read first for any launch, product or feature video**: structures by length, hooks, the three
   formats from one file, the look (`brand`, `backdrop`), headline, callout and end card
-- `moves.md`: entrances, kinetic type, carries, the pointer, hand-drawn marks, camera, shot transitions
+- `animation.md`: in and out animations, text that arrives word by word, morphs, the pointer, hand-drawn marks, camera, shot transitions
 - `ui.md`: rebuilding an interface (layout, buttons, fields, phone and window frames) and using screenshots
 - `sound.md`: effects, voice-over, subtitles, music
 
@@ -28,7 +28,7 @@ that differ in idea, not in colour. For each one:
 
 - **Name** and one line on the idea.
 - **First second**: exactly what is on screen and moving at frame 1. This is the hook; it decides whether anyone watches.
-- **How it unfolds**: three or four beats, each a thing that happens, with rough times.
+- **How it unfolds**: three or four moments, each a thing that happens, with rough times.
 - **Last frame**, and the one line a viewer would repeat to someone else.
 
 Then say which you would make and why, and stop for their pick. Ask at most one question, and only if the answer
@@ -45,17 +45,17 @@ Angles worth reaching for, pick what fits the brief:
 
 A good hook shows a result or a problem in motion. A logo, a greeting or an empty frame is not a hook.
 
-## 2. Beat sheet
+## 2. Storyboard
 
-When an angle is picked, write the beats as a table before the code: start time, what the viewer sees, what moves,
+When an angle is picked, write the moments as a table before the code: start time, what the viewer sees, what moves,
 what sound lands. Hold to these:
 
 - Something starts or changes at least every second. No frame holds still while the clip still has something to say.
-- Each beat is caused by the one before it: a press makes the number change, the number arriving makes the camera
-  move. Things that just appear on a timer read as a slideshow.
+- Each moment follows from the one before: a press changes the number, the number arriving sends the camera in.
+  Things that just appear on a timer feel like stills shown in turn.
 - One thing at a time is the subject. Everything else is quiet or gone.
-- Carry rather than replace: move the camera, slide the next shot in, or carry an element across. Use a hard cut
-  only when the idea changes.
+- Link shots: move the camera, slide the next shot in, or `morph` an element into its next place. Save hard cuts
+  for a change of subject.
 - 10 to 20 seconds unless asked otherwise. Vertical 1080x1920 for reels and shorts, 1920x1080 for the web.
 
 ## 3. Build
@@ -64,14 +64,14 @@ One file, times as named constants at the top, shots as functions, the soundtrac
 
 ```js
 // scene.js
-import { scene, timeline, kinetic, enter, pose } from 'shutterjs';
+import { scene, timeline, reveal, enter, pose } from 'shutterjs';
 
 const W = 1080, H = 1920;
 
 function hook(ctx, t) {                 // t = seconds since this shot began
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 120px sans-serif';
-  kinetic(ctx, 'Ship it today', W / 2, 900, t, { at: -0.2 });   // negative: already arriving on frame 0
+  reveal(ctx, 'Ship it today', W / 2, 900, t, { at: -0.2 });   // negative: already arriving on frame 0
 }
 function proof(ctx, t) { /* ... */ }
 
@@ -82,7 +82,7 @@ const tl = timeline([
 
 export default scene({
   width: W, height: H, fps: 30, background: '#0d0f14',
-  duration: tl.duration, cuts: tl.cuts, draw: tl.draw, motion: tl.motion,
+  duration: tl.duration, cuts: tl.cuts, draw: tl.draw,
   sound: { events: [{ at: tl.start('proof') - 0.1, sound: 'whoosh' }] },
 });
 ```
@@ -92,7 +92,7 @@ standard CanvasRenderingContext2D. The file always loads as an ES module.
 
 ### The one rule
 
-`draw` must depend only on `t`. Frames render out of order on several processes and each frame is drawn at several
+`draw` may depend on nothing but `t`. Frames render out of order on several processes and each frame is drawn at several
 instants for motion blur.
 
 - No counters or accumulating state, no `Date.now()`, no `Math.random()`. Use `hash(i, 7)` for randomness.
@@ -115,8 +115,6 @@ instants for motion blur.
 ### Scene options
 
 - `cuts: [2.2, 5]`: hard cuts. Blur never mixes the two sides. `timeline` fills this in for you.
-- `motion(t0, t1)`: how far (scene units) the fastest thing moves between two times. Makes still frames cheap and
-  fast moves smooth. `Math.max(tl.motion(t0, t1), yourOwnTravel)`.
 - `setup()`: once per worker; load images here into module variables.
 - `fonts: { Inter: './fonts/Inter-Bold.ttf' }`: ship font files when the look matters; system fonts differ by machine.
 - `sound: { events, voice, music }`: see `sound.md`.
@@ -124,7 +122,7 @@ instants for motion blur.
 ## 4. Check, every time you change something
 
 ```bash
-npx shutter check scene.js                     # pacing: dead stretches, pops, slideshow, where the hits are
+npx shutter check scene.js                     # pacing: dead stretches, pops, held frames, where the hits are
 npx shutter sheet scene.js --out sheet.png     # 12 frames across the clip; open the image and look
 npx shutter still scene.js --at 2.4 --out f.png   # one full-size frame, for a detail or the middle of a fast move
 ```
@@ -149,14 +147,14 @@ hear the soundtrack: say so, and say what is on it.
 
 - **The result happens while the pointer is somewhere else.** The pointer must be on the control at the moment it
   changes: give the stop the same `at` as the reaction and keep it there until the reaction has started.
-- **Text off screen.** `fitFont(ctx, text, maxWidth, size)` or `kinetic(..., { maxWidth })`. On vertical video keep
+- **Text off screen.** `fitFont(ctx, text, maxWidth, size)` or `reveal(..., { maxWidth })`. On vertical video keep
   text inside x 80 to 1000 and y 250 to 1500: phone UI covers the top and bottom.
 - **State leaking between elements.** Wrap each element in `ctx.save()` / `ctx.restore()`; `pose()` does it for you.
 - **A ghost digit over a number.** It used `t` instead of the frame's time. See the one rule.
 - **A move looks like a jump.** Too fast for its distance, or it crosses an undeclared cut. `still` the middle frame.
-- **Reads as a slideshow.** Entrances all at once then nothing: stagger them, keep a slow camera drift
+- **Feels like stills, not video.** Everything arrives at once then nothing: stagger them, keep a slow camera drift
   (`zoom: 1 + 0.01 * t`), bring the next thing in before the last one has finished.
-- **Slow render.** Add `motion()`, or cache a static background into an offscreen canvas in `setup()`.
+- **Slow render.** Cache a static background into an offscreen canvas in `setup()`.
 
 ## Licence
 

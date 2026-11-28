@@ -11,11 +11,11 @@ three seconds, and the last frame has to hold the name and the address long enou
 
 ## Structures by length
 
-Pick one and fill it in the beat sheet. Times are starts.
+Pick one and fill it in the storyboard. Times are starts.
 
 **10 to 15 seconds: one feature, one action.** The default.
 
-| time | beat |
+| time | moment |
 |---|---|
 | 0.0 | Hook: the outcome as a line of type, or the result already on screen |
 | 2.5 | The product arrives; one action (type, press, drag) |
@@ -23,7 +23,7 @@ Pick one and fill it in the beat sheet. Times are starts.
 | 8.0 | End card: name, line, call to action, address. Hold 2 seconds or more |
 
 **20 to 30 seconds: three features.** Hook, then three product moments of 5 to 6 seconds each, each with its own
-short label, then the end card. Give every moment the same shape (label arrives, action, result) so the rhythm carries.
+short label, then the end card. Give every moment the same shape (label arrives, action, result) so the rhythm holds.
 
 **45 to 60 seconds: a story.** Problem (the old way, 8 s), turn (the product arrives, 4 s), three moments (10 s
 each), proof (a number, a quote, logos, 5 s), end card. Usually wants a voice-over: see `sound.md`.
@@ -139,10 +139,10 @@ missing, ask, or leave that part out. Never invent a URL.
   If the interface has to be small to fit, show less of it or push the camera in.
 - **One action, one result.** Each product moment is a single thing the pointer does and the visible thing that
   comes of it. Cut every step that is not the point.
-- **The pointer causes it.** The press and the reaction share a time. The pointer is on the control when it changes,
+- **The pointer drives it.** The press and the reaction share a time. The pointer is on the control when it changes,
   and leaves afterwards. A result that happens while the pointer is elsewhere reads as a glitch.
 - **Label sparingly.** At most one short line on screen with the product at a time, three to five words.
-- **Works muted.** Every beat must be clear from the picture alone; sound is polish (see `sound.md`).
+- **Works muted.** Every moment must be clear from the picture alone; sound is polish (see `sound.md`).
 - **Real claims only.** Numbers, customer names and quotes come from the user. Do not make up proof.
 
 ## Deliverables

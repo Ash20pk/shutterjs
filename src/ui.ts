@@ -1,9 +1,9 @@
-// UI as material: a small layout engine and a set of painters for rebuilding an interface on the canvas, so a product
+// The interface kit: a small layout engine and a set of painters for rebuilding an interface on the canvas, so a product
 // can be shown without recording a screen. Lay boxes out once, get every element's rectangle back by name, and aim
-// moves at them: the pointer travels to rects.send, the camera frames rects.chart.
+// animation at them: the pointer travels to rects.send, the camera frames rects.chart.
 import type { CanvasRenderingContext2D, Image } from 'skia-canvas';
 import { clamp } from './anim.js';
-import type { Rect } from './moves.js';
+import type { Rect } from './animate.js';
 
 // ---------------------------------------------------------------------------------------------------- layout
 

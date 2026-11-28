@@ -1,10 +1,10 @@
 // A 10 second launch video for a made-up app, in three shapes from one file:
 //   npx shutter render examples/launch.js --out launch.mp4 --format all     (tall, wide and square)
-// The hook is kinetic type, the product is a rebuilt phone UI, a pointer's press causes everything that follows,
+// The hook is a headline that arrives word by word, the product is a rebuilt phone UI, a pointer's press sets off the rest,
 // the camera pushes in on the result, and the end card says where to go. Sounds sit on the same times as the pictures.
 import {
   scene, timeline, brand, backdrop, glow, headline, endCard, pill,
-  enter, pose, pulse, pointer, drawPointer, ripple, shake, counter, typed, tickOn, progress, ease, springAt,
+  enter, pose, pulse, pointer, drawPointer, ripple, shake, counter, typed, tickOn, progress, ease,
   ui, layout,
 } from 'shutterjs';
 
@@ -136,14 +136,7 @@ export default ({ width: W, height: H, safe, wide, pick }) => {
       backdrop(ctx, t, look, { width: W, height: H }); // one background under every shot: transitions move the content, not the room
       tl.draw(ctx, t, info);
     },
-    motion(t0, t1) {
-      const p0 = pointer(STOPS, t0 - A);
-      const p1 = pointer(STOPS, t1 - A);
-      const rise = 260 * Math.abs(springAt(t1, A - 0.1, { stiffness: 220, damping: 20 }) - springAt(t0, A - 0.1, { stiffness: 220, damping: 20 }));
-      const zoom = Math.abs(push(t1 - A) - push(t0 - A)) * (ZOOM - 1) * H * 0.6;
-      return Math.max(tl.motion(t0, t1), Math.hypot(p1.x - p0.x, p1.y - p0.y), rise, zoom, 6);
-    },
-    sound: {
+      sound: {
       events: [
         { at: 0.0, sound: 'pop', gain: 0.35 },
         { at: 0.75, sound: 'pop', gain: 0.4, pitch: 1.2 },

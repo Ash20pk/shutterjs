@@ -5,17 +5,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Canvas, FontLibrary } from 'skia-canvas';
 import type { CanvasRenderingContext2D } from 'skia-canvas';
 import { FORMATS, formatEnv, isScene, type FormatName, type Scene, type FrameInfo } from './scene.js';
-import { Accumulator, openTime, rgbaToRgb, sameBytes, sampleTimes, samplesFor } from './shutter.js';
+import { createProbe } from './probe.js';
+import { Accumulator, openTime, rgbaToRgb, sampleTimes, samplesFor, shotBounds } from './shutter.js';
 
 export interface ShutterOptions {
   /** degrees; 0 turns motion blur off. Film default 180. */
   angle: number;
-  /** samples per moving frame when the scene has no motion() hint */
+  /** exposures for a frame whose motion cannot be measured (something appeared or changed shape) */
   samples: number;
-  /** bounds on the per-frame sample count when the scene has a motion() hint */
-  samplesMin: number;
+  /** the most exposures a single frame may take */
   samplesMax: number;
-  /** target pixels between consecutive samples, with a motion() hint */
+  /** how far, in output pixels, a shape may travel between one exposure and the next */
   gap: number;
 }
 
@@ -26,7 +26,7 @@ export interface EngineOptions {
   shutter: ShutterOptions;
 }
 
-export const defaultShutter: ShutterOptions = { angle: 180, samples: 6, samplesMin: 2, samplesMax: 32, gap: 10 };
+export const defaultShutter: ShutterOptions = { angle: 180, samples: 4, samplesMax: 32, gap: 10 };
 
 let hooked = false;
 
@@ -95,6 +95,7 @@ export async function createEngine(scene: Scene, opts: EngineOptions): Promise<E
   const sh = opts.shutter;
   const open = openTime(sh.angle, fps);
   const acc = new Accumulator(pixels);
+  const probe = createProbe(scene, W, H, scale, fps);
   let ctx: CanvasRenderingContext2D = canvas.getContext('2d');
 
   async function capture(t: number, frame: number): Promise<Uint8ClampedArray> {
@@ -115,23 +116,20 @@ export async function createEngine(scene: Scene, opts: EngineOptions): Promise<E
     const t = f / fps;
     if (sh.angle <= 0) return { rgb: rgbaToRgb(await capture(t, f), pixels), samples: 1, still: false };
 
-    let n = sh.samples;
-    if (scene.motion) {
-      const travel = scene.motion(Math.max(0, t - open / 2), Math.min(scene.duration, t + open / 2));
-      n = samplesFor(travel * scale, sh.gap, sh.samplesMin, sh.samplesMax);
-    }
-    const times = sampleTimes(t, open, n, scene.cuts, scene.duration);
-    const first = await capture(times[0], f);
-    if (times.length === 1) return { rgb: rgbaToRgb(first, pixels), samples: 1, still: false };
-    const last = await capture(times[times.length - 1], f);
-    // Nothing moved across the whole open shutter: the middle can't differ either (scenes are smooth in t).
-    if (sameBytes(first, last)) return { rgb: rgbaToRgb(first, pixels), samples: 2, still: true };
+    // Ask the scene how far its shapes move during this exposure, and expose just often enough to cover that distance.
+    const [lo, hi] = shotBounds(t, scene.cuts, scene.duration);
+    const from = Math.max(lo, t - open / 2);
+    const to = Math.min(hi - 1e-6, t + open / 2);
+    const moved = to > from ? await probe.read(from, to, f) : { px: 0, changed: false };
+    let n = moved.px < 0.75 ? 1 : samplesFor(moved.px, sh.gap, 2, sh.samplesMax);
+    // something appeared, vanished or changed shape: its motion cannot be measured, so give it a fixed number
+    if (moved.changed) n = Math.max(n, sh.samples);
+    // nothing travels: one exposure is the frame (a fade or a colour change needs no blur)
+    if (n === 1) return { rgb: rgbaToRgb(await capture(t, f), pixels), samples: 1, still: true };
 
     acc.reset();
-    acc.add(first);
-    acc.add(last);
-    for (let k = 1; k < times.length - 1; k++) acc.add(await capture(times[k], f));
-    return { rgb: acc.resolve(), samples: times.length, still: false };
+    for (const s of sampleTimes(t, open, n, scene.cuts, scene.duration)) acc.add(await capture(s, f));
+    return { rgb: acc.resolve(), samples: n, still: false };
   }
 
   return {

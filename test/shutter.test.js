@@ -124,14 +124,13 @@ test('sheet writes a contact sheet and skill installs for each agent', async () 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('moves: entrances settle at rest, timeline declares its cuts, layout places boxes', async () => {
+test('animation: entrances settle at rest, timeline declares its cuts, layout places boxes', async () => {
   const m = await import('../dist/index.js');
   const rise = m.enter.rise({ at: 1 });
   assert.equal(rise(0.5).alpha, 0);
   const settled = rise(5);
   assert.ok(Math.abs(settled.y) < 0.01 && settled.alpha === 1 && settled.scale === 1);
   assert.equal(m.exit.fade({ at: 2, dur: 0.5 })(3).alpha, 0);
-  assert.ok(m.travel(rise, 1, 1.1) > 0);
 
   const tl = m.timeline([
     { name: 'a', dur: 2, draw() {} },
@@ -141,7 +140,6 @@ test('moves: entrances settle at rest, timeline declares its cuts, layout places
   assert.equal(tl.duration, 6);
   assert.deepEqual(tl.cuts, [5], 'only the hard cut is declared');
   assert.equal(tl.start('b'), 2);
-  assert.ok(tl.motion(2.2, 2.25) > 0 && tl.motion(4, 4.1) === 0);
 
   const r = m.layout({ dir: 'row', gap: 10, pad: 10, children: [{ id: 'a', w: 30 }, { id: 'b' }, { id: 'c', grow: 2 }] }, { x: 0, y: 0, w: 200, h: 50 });
   assert.deepEqual(r.a, { x: 10, y: 10, w: 30, h: 30 });
@@ -188,7 +186,7 @@ test('sound: every effect makes audible samples and the soundtrack is muxed into
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('check: flags a slideshow and a pop, passes a clip that keeps moving', async () => {
+test('check: flags a static clip and a pop, passes a clip that keeps moving', async () => {
   const { check } = await import('../dist/index.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-test-'));
   const lib = JSON.stringify(path.resolve('dist/index.js'));
@@ -199,7 +197,7 @@ test('check: flags a slideshow and a pop, passes a clip that keeps moving', asyn
       draw(ctx, t) { ctx.fillStyle = ['#e33', '#3c3', '#36f', '#fc3'][Math.floor(t)]; ctx.fillRect(10, 10, 140, 70); } });`);
   const bad = await check(slides, { gpu: false });
   assert.equal(bad.ok, false);
-  assert.ok(bad.findings.some(f => f.code === 'slideshow'));
+  assert.ok(bad.findings.some(f => f.code === 'static'));
   assert.equal(bad.findings.filter(f => f.code === 'pop').length, 3);
 
   const moving = path.join(dir, 'moving.mjs');
@@ -243,4 +241,26 @@ test('formats: one scene function renders tall, wide and square; a GIF comes out
   assert.equal(look.font, 'Inter');
   assert.equal(look.type(800, 120), '800 120px Inter');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the renderer measures motion itself: fast frames get more exposures, still frames and fades get one', async () => {
+  const { createEngine, scene, defaultShutter } = await import('../dist/index.js');
+  const s = scene({ width: 320, height: 180, duration: 3, fps: 30,
+    draw(ctx, t) {
+      ctx.fillStyle = '#fff';
+      if (t < 1) ctx.fillRect(20, 20, 40, 40);                       // still
+      else if (t < 2) ctx.fillRect(20 + (t - 1) * 3000, 20, 40, 40); // 100 px a frame
+      else { ctx.globalAlpha = t - 2; ctx.fillRect(20, 20, 40, 40); } // a fade in place
+    } });
+  const engine = await createEngine(s, { scale: 1, gpu: false, shutter: defaultShutter });
+  const still = await engine.frame(10);
+  const fast = await engine.frame(31);
+  const fade = await engine.frame(75);
+  engine.dispose();
+  assert.equal(still.samples, 1);
+  assert.equal(fade.samples, 1);
+  assert.ok(fast.samples >= 5, `50 px of travel in the exposure at a 10 px gap, got ${fast.samples}`);
+  // the blurred square is a streak: a pixel inside its path is partly lit, not fully
+  const mid = fast.rgb[(40 * 320 + 150) * 3];
+  assert.ok(mid > 20 && mid < 250, `streak brightness ${mid}`);
 });

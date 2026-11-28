@@ -1,8 +1,8 @@
 # shutterjs
 
 Launch videos from code. Describe what you are launching to your coding agent, pick one of the angles it pitches,
-and get the video: your product's interface rebuilt and animated, kinetic type, a pointer that drives it, sound,
-real motion blur. In vertical, wide and square from one file, as mp4 or GIF.
+and get the video: your product's interface rebuilt and animated, reveal type, a pointer that drives it, sound,
+camera-style motion blur. In vertical, wide and square from one file, as mp4 or GIF.
 
 ```bash
 npm install shutterjs
@@ -11,13 +11,13 @@ npx shutter skill          # teach Claude Code, Codex and other agents how to di
 
 > "Make a 12 second launch video for my app. It turns rambling voice memos into a tidy to-do list."
 
-The agent comes back with three directions, each with its first second, its beats and its last frame. You pick.
+The agent comes back with three directions, each with its first second, how it unfolds and its last frame. You pick.
 It writes one JavaScript file, checks its own pacing and frames, and renders. Ten seconds of video takes about
 five seconds to render on a laptop, so changing your mind is cheap.
 
 Under it is a renderer you can use directly: a scene is a function of time that draws on a canvas, drawn on the GPU
-with Skia, blurred with a real shutter, split across processes. No Chrome, no Puppeteer, no screen recording.
-On an M4 MacBook the 1080x1920 examples render at 40 to 80 fps with motion blur on ([numbers below](#speed)).
+with Skia, blurred by a simulated shutter that measures the motion itself, split across processes. No Chrome, no Puppeteer, no screen recording.
+On an M4 MacBook the 1080x1920 examples render at 55 to 85 fps with motion blur on ([numbers below](#speed)).
 
 ## A launch video in one file
 
@@ -39,7 +39,7 @@ export default ({ width: W, height: H, safe }) => {          // called once per 
     { name: 'end', dur: 2.5, transition: 'zoom', draw: (ctx, t) => endCard(ctx, t, look, { width: W, height: H, name: 'Tally', tagline: 'Split it in one tap', cta: 'Get Tally free', url: 'tally.app' }) },
   ], { width: W, height: H });
   return scene({
-    width: W, height: H, duration: tl.duration, cuts: tl.cuts, motion: tl.motion,
+    width: W, height: H, duration: tl.duration, cuts: tl.cuts,
     draw(ctx, t, info) { backdrop(ctx, t, look, { width: W, height: H }); tl.draw(ctx, t, info); },
     sound: { events: [{ at: tl.start('end') - 0.1, sound: 'whoosh' }, { at: tl.start('end') + 0.25, sound: 'thud' }] },
   });
@@ -82,32 +82,30 @@ A scene is `scene({ width, height, duration, draw })` as the default export of a
 `"type"`: scene files are always loaded as ES modules.
 
 - **`draw(ctx, t, info)`** gets a standard 2D canvas context, already scaled, so you draw in scene units.
-  It has to be a pure function of `t`: workers render frames out of order, and motion blur draws several
+  It may depend on nothing but `t`: workers render frames out of order, and motion blur draws several
   instants per frame. Keep state out of it, or derive it from `t`.
 - **`cuts: [2.2, 5]`** marks hard cuts. Motion blur never mixes the two sides of a cut, so a cut stays a cut.
-- **`motion(t0, t1)`** (optional) returns how far the fastest thing on screen moves between `t0` and `t1`.
-  With it, quiet frames take 2 samples and a whip pan takes up to 32. Without it every moving frame takes 6.
 - **`setup()`** runs once per worker: load images (`loadImage` is exported) and fonts here.
 - **`fonts: { Inter: './Inter-Bold.ttf' }`** registers font files.
 
-Helpers, all pure functions of time: `spring`, `springAt`, `keys` (keyframes), `ease.*`, `progress`, `lerp`,
+Stateless helpers: `spring`, `springAt`, `keys` (keyframes), `ease.*`, `progress`, `lerp`,
 `clamp`, `hash` (deterministic random), `camera` and `mixCamera`.
 
 See `examples/hello.js` for a whip, a spring, a cut and a camera push, and `examples/chart.js` for a bar chart
 with text, gradients and a camera whip.
 
-## Moves, interface, sound
+## Animation, interface, sound
 
 The primitives above are enough for anything, but a launch clip is built from bigger pieces. They ship too, and
 `examples/launch.js` uses all of them in 150 lines: a typed hook, a rebuilt phone app, a pointer that presses a
 button, the result counting up, a camera push, an end card and a soundtrack.
 
 ```js
-import { timeline, kinetic, enter, pose, pointer, drawPointer, cameraPath, frameOn, ui, layout, themes } from 'shutterjs';
+import { timeline, reveal, enter, pose, pointer, drawPointer, cameraPath, frameOn, ui, layout, themes } from 'shutterjs';
 ```
 
-- **Moves.** Entrances and exits as springs (`enter.rise`, `enter.pop`, `exit.lift`), kinetic type that arrives a word
-  at a time (`kinetic`), numbers that count and text that types, shared-element `carry`, a `pointer` that travels and
+- **Animation.** Spring in and out animations (`enter.rise`, `enter.pop`, `exit.lift`), text that arrives a word
+  at a time (`reveal`), numbers that count and text that types, shared-element `morph`, a `pointer` that travels and
   presses on time, hand-drawn marks (`underline`, `circleOn`, `arrowOn`, `tickOn`), `cameraPath` / `frameOn` /
   `shake`, and `timeline` for shots with push, zoom and fade transitions.
 - **Interface.** A flex-style `layout` that returns every element's rectangle by name, and painters for the things
@@ -115,11 +113,11 @@ import { timeline, kinetic, enter, pose, pointer, drawPointer, cameraPath, frame
   `ui.phone`, `ui.appWindow`. Screenshots and SVGs go in with `ui.cover` / `ui.contain`, and `ui.regionOf` maps a
   region of one to the screen so you can point at it.
 - **Sound.** `scene({ sound: { events: [{ at: 2.2, sound: 'click' }], voice, music } })`. Ten effects synthesised in
-  the library (`pop`, `click`, `key`, `whoosh`, `thud`, `chime`...) sharing one room, voice files laid end to end
+  the library (`pop`, `click`, `key`, `whoosh`, `thud`, `chime`...) through one reverb, voice files laid end to end
   with `voiceTrack`, subtitles with `captionsFor` and `captions`, music that ducks under the voice. Mixed and muxed
   on render.
 - **A pacing check.** `npx shutter check scene.js` watches the clip at low resolution and reports dead stretches,
-  pops that should be cuts or moves, a clip that is stills with jumps between them, an empty first frame, and the
+  pops that should be cuts or transitions, a clip that is mostly held frames, an empty first frame, and the
   times where the picture changes most, which is where the sounds go.
 
 ```
@@ -130,7 +128,7 @@ hits: 2.80 6.00 7.90
 ok
 ```
 
-The full reference is in [`skill/moves.md`](skill/moves.md), [`skill/ui.md`](skill/ui.md) and
+The full reference is in [`skill/animation.md`](skill/animation.md), [`skill/ui.md`](skill/ui.md) and
 [`skill/sound.md`](skill/sound.md): written for agents, readable by people.
 
 ## Use it from a coding agent
@@ -164,8 +162,8 @@ the result (path, size, frame count, seconds) as one line.
 | `--scale` | 1 | pixel density. `--scale 2 --resize 1080x1920` supersamples |
 | `--fps` | scene's | |
 | `--shutter` | 180 | shutter angle in degrees, 0 turns blur off |
-| `--samples` | 6 | samples per moving frame, without a `motion()` hint |
-| `--gap` | 10 | target pixels between samples, with a `motion()` hint. Lower is smoother and slower |
+| `--samples` | 4 | exposures for a frame whose motion cannot be measured (something appeared or changed shape) |
+| `--gap` | 10 | pixels a shape may travel between exposures. Lower is smoother and slower |
 | `--workers` | half the cores | they share one GPU, so more is not faster |
 | `--cpu` | off | draw on the CPU |
 | `--from` / `--to` | whole clip | frame range |
@@ -186,16 +184,15 @@ Node 22, best of 3:
 
 | scene | frames | captures | seconds | fps |
 |---|---|---|---|---|
-| `hello.js` (4 s, a whip and 54 spinning tiles) | 120 | 754 | 2.8 | 42 |
-| `hello.js`, blur off | 120 | 120 | 1.1 | 108 |
-| `launch.js` (10 s, phone UI, pointer, camera push, sound) | 300 | 752 | 4.2 | 71 |
-| `chart.js` (7 s, text, gradients, one whip) | 210 | 571 | 2.6 | 82 |
-| `chart.js`, blur off | 210 | 210 | 1.5 | 139 |
-| `chart.js`, `--scale 2 --resize 1080x1920` | 210 | 727 | 11.2 | 19 |
+| `hello.js` (4 s, a whip and 54 spinning tiles) | 120 | 313 | 1.7 | 69 |
+| `hello.js`, blur off | 120 | 120 | 1.2 | 104 |
+| `launch.js` (10 s, phone UI, pointer, glow backdrop, sound) | 300 | 722 | 5.5 | 54 |
+| `chart.js` (7 s, text, gradients, one whip) | 210 | 486 | 2.5 | 83 |
+| `chart.js`, blur off | 210 | 210 | 1.6 | 135 |
+| `chart.js`, `--scale 2 --resize 1080x1920` | 210 | 638 | 9.8 | 22 |
 
 A capture is one draw of your scene. Motion blur costs captures, so the fps you get depends on how much of the clip
-is moving and how heavy one draw is. A `motion()` hint is the cheapest speed-up: still and slow frames stop paying
-for samples they don't need.
+is moving and how heavy one draw is. Frames where nothing travels cost one capture; a fast pan can cost 32.
 
 Built and measured on macOS. Linux is covered by the test suite in CI, on the CPU renderer since CI machines have
 no GPU; Vulkan on Linux and Windows are what skia-canvas supports but have not been benchmarked here.
@@ -204,9 +201,11 @@ no GPU; Vulkan on Linux and Windows are what skia-canvas supports but have not b
 
 1. Each worker process loads your scene once and owns a GPU-backed Skia canvas (Metal on macOS, Vulkan on Linux).
 2. The coordinator hands out chunks of frames as workers free up, so a slow scene doesn't leave the others idle.
-3. For each frame the shutter is open for `angle / 360 / fps` seconds around `t`, clipped at cuts. The scene is drawn at
-   several instants inside that window and the samples are averaged in linear light, the way a sensor adds up light.
-   If the first and last instants are identical, the frame is still and the middle samples are skipped.
+3. For each frame the shutter is open for `angle / 360 / fps` seconds around `t`, clipped at cuts. Before drawing
+   anything, the renderer runs your scene twice against a context that rasterises nothing and only records where each
+   shape lands, once for each end of that window. The furthest any shape travelled sets how many exposures the frame
+   gets: one if nothing moved, up to 32 for a fast pan. You never describe the motion yourself. The exposures are
+   averaged in linear light, the way a sensor adds up light.
 4. Frames go to ffmpeg as raw RGB, one H.264 segment per chunk. Segments are joined without re-encoding and the audio is added.
 
 ## Licence

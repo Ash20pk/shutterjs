@@ -1,6 +1,6 @@
-// Moves: the vocabulary a clip is built from. Entrances and exits, kinetic type, shared-element carries, a pointer
-// that causes things, hand-drawn marks, camera paths and shot-to-shot transitions.
-// Every one is a pure function of time, like the rest of the library.
+// Animation building blocks: in and out animations, text that arrives word by word, shared-element morphs, a pointer
+// that drives the interface, hand-drawn marks, camera paths and shot-to-shot transitions.
+// All stateless: each takes the time and returns what to draw.
 import type { CanvasRenderingContext2D } from 'skia-canvas';
 import { clamp, ease, lerp, progress, spring, type Ease, type SpringOptions } from './anim.js';
 import type { CameraState } from './camera.js';
@@ -20,9 +20,9 @@ export interface Pose {
 export const REST: Pose = Object.freeze({ x: 0, y: 0, scale: 1, rotate: 0, alpha: 1 });
 
 /** A move gives the pose at scene time t. */
-export type Move = (t: number) => Pose;
+export type Anim = (t: number) => Pose;
 
-export interface MoveOptions {
+export interface AnimOptions {
   /** when it starts, seconds */
   at?: number;
   /** how far it travels, scene units */
@@ -37,8 +37,8 @@ export interface MoveOptions {
 const SNAPPY: SpringOptions = { stiffness: 220, damping: 20 };
 const BOUNCY: SpringOptions = { stiffness: 260, damping: 15 };
 
-function entrance(make: (s: number, o: Required<Pick<MoveOptions, 'distance'>>) => Partial<Pose>, d: number, feel: SpringOptions) {
-  return (o: MoveOptions = {}): Move => {
+function entrance(make: (s: number, o: Required<Pick<AnimOptions, 'distance'>>) => Partial<Pose>, d: number, feel: SpringOptions) {
+  return (o: AnimOptions = {}): Anim => {
     const at = o.at ?? 0;
     const distance = o.distance ?? d;
     const sp = o.spring ?? feel;
@@ -50,7 +50,7 @@ function entrance(make: (s: number, o: Required<Pick<MoveOptions, 'distance'>>) 
   };
 }
 
-/** Entrances. Each returns a Move: `const m = enter.rise({ at: 1.2 })`, then `pose(ctx, m(t), x, y, draw)`. */
+/** Entrances. Each returns a Anim: `const m = enter.rise({ at: 1.2 })`, then `pose(ctx, m(t), x, y, draw)`. */
 export const enter = {
   /** comes up from below */
   rise: entrance((s, o) => ({ y: (1 - s) * o.distance }), 90, SNAPPY),
@@ -67,7 +67,7 @@ export const enter = {
   /** swings in with a tilt */
   swing: entrance((s, o) => ({ rotate: (1 - s) * -0.18, y: (1 - s) * o.distance }), 60, BOUNCY),
   /** opacity only */
-  fade: (o: MoveOptions = {}): Move => {
+  fade: (o: AnimOptions = {}): Anim => {
     const at = o.at ?? 0;
     const dur = o.dur ?? 0.3;
     return t => ({ ...REST, alpha: progress(t, at, at + dur) });
@@ -75,7 +75,7 @@ export const enter = {
 } as const;
 
 function leaving(make: (u: number, distance: number) => Partial<Pose>, d: number) {
-  return (o: MoveOptions = {}): Move => {
+  return (o: AnimOptions = {}): Anim => {
     const at = o.at ?? 0;
     const dur = o.dur ?? 0.28;
     const e = o.ease ?? ease.inCubic;
@@ -99,11 +99,11 @@ export const exit = {
   shrink: leaving(u => ({ scale: 1 - 0.3 * u }), 0),
 } as const;
 
-/** Run several moves together: offsets and rotations add, scales and opacities multiply. */
-export function both(...moves: Move[]): Move {
+/** Run several animations together: offsets and rotations add, scales and opacities multiply. */
+export function combine(...anims: Anim[]): Anim {
   return t => {
     const p = { ...REST };
-    for (const m of moves) {
+    for (const m of anims) {
       const q = m(t);
       p.x += q.x;
       p.y += q.y;
@@ -126,13 +126,6 @@ export function pose(ctx: CanvasRenderingContext2D, p: Pose, ox: number, oy: num
   ctx.translate(-ox, -oy);
   draw();
   ctx.restore();
-}
-
-/** How far a move carries something between two times: add these up in your scene's motion() hint. */
-export function travel(m: Move, t0: number, t1: number, size = 0): number {
-  const a = m(t0);
-  const b = m(t1);
-  return Math.hypot(b.x - a.x, b.y - a.y) + (Math.abs(b.scale - a.scale) * size) / 2 + (Math.abs(b.rotate - a.rotate) * size) / 2;
 }
 
 /** A 0 → 1 → 0 pulse starting at `at`: the squash of a button under a press, the kick of a number that changed. */
@@ -174,7 +167,7 @@ export function fitFont(ctx: CanvasRenderingContext2D, text: string, maxWidth: n
   return w <= maxWidth ? size : Math.floor((size * maxWidth) / w);
 }
 
-export interface KineticOptions {
+export interface RevealOptions {
   /** when the first piece arrives */
   at?: number;
   /** seconds between pieces */
@@ -186,14 +179,14 @@ export interface KineticOptions {
   leading?: number;
   align?: 'left' | 'center' | 'right';
   /** the entrance each piece makes; default a short rise */
-  move?: (at: number, index: number) => Move;
+  move?: (at: number, index: number) => Anim;
   /** words to draw in another colour: { fast: '#ffb347' } */
   accent?: Record<string, string>;
   /** when everything leaves together (optional) */
   out?: number;
 }
 
-export interface KineticLayout {
+export interface RevealLayout {
   width: number;
   height: number;
   lines: number;
@@ -202,10 +195,10 @@ export interface KineticLayout {
 }
 
 /**
- * Kinetic type: the text arrives a word (or letter, or line) at a time. Set ctx.font and ctx.fillStyle first.
+ * Text that arrives a word (or letter, or line) at a time. Set ctx.font and ctx.fillStyle first.
  * (x, y) is the left / centre / right of the first baseline, depending on `align`.
  */
-export function kinetic(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, t: number, o: KineticOptions = {}): KineticLayout {
+export function reveal(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, t: number, o: RevealOptions = {}): RevealLayout {
   const at = o.at ?? 0;
   const by = o.by ?? 'word';
   const gap = o.gap ?? (by === 'char' ? 0.025 : by === 'line' ? 0.16 : 0.07);
@@ -329,7 +322,7 @@ export function captions(ctx: CanvasRenderingContext2D, t: number, list: readonl
   ctx.restore();
 }
 
-// ---------------------------------------------------------------------------------------------------- carries
+// ---------------------------------------------------------------------------------------------------- morphs
 
 export interface Rect {
   x: number;
@@ -345,10 +338,10 @@ export const mixRect = (a: Rect, b: Rect, u: number): Rect =>
   ({ x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), w: lerp(a.w, b.w, u), h: lerp(a.h, b.h, u) });
 
 /**
- * A carry: the same thing travels from where it was to where it is needed next, instead of one thing vanishing and
- * another appearing. Returns the box at time t; draw your element into it.
+ * A shared-element morph: one box glides and resizes from a first rectangle to a second, so an element can become
+ * the next thing on screen. Returns the box at time t; draw your element into it.
  */
-export function carry(a: Rect, b: Rect, t: number, o: { at?: number; spring?: SpringOptions } = {}): Rect {
+export function morph(a: Rect, b: Rect, t: number, o: { at?: number; spring?: SpringOptions } = {}): Rect {
   const s = spring(t - (o.at ?? 0), o.spring ?? { stiffness: 150, damping: 20 });
   return mixRect(a, b, s);
 }
@@ -374,7 +367,7 @@ export interface PointerState {
 
 /**
  * A pointer that visits each stop at its time. It sets off early enough to arrive on time, eases along a slight arc
- * and presses on arrival. Fire the reaction at the same `at` you gave the stop, so the press is seen to cause it.
+ * and presses on arrival. Fire the reaction at the same `at` you gave the stop, so the press and its result read as one event.
  */
 export function pointer(stops: readonly Stop[], t: number, o: { fadeIn?: number; fadeOut?: number } = {}): PointerState {
   if (stops.length === 0) return { x: 0, y: 0, press: 0, alpha: 0 };
@@ -614,13 +607,11 @@ export interface Timeline {
   start(name: string): number;
   /** pass straight to scene({ draw }) */
   draw: (ctx: CanvasRenderingContext2D, t: number, info: FrameInfo) => void;
-  /** a motion() hint covering the transitions; add your own moves on top with Math.max */
-  motion: (t0: number, t1: number) => number;
 }
 
 /**
  * Shots played one after another. A 'cut' is a hard cut (declared for you); the other transitions keep both shots on
- * screen while one carries into the next, which is what stops a clip from reading as a slideshow.
+ * screen while one gives way to the other, so the clip plays as continuous video.
  */
 export function timeline(shots: readonly Shot[], size: { width: number; height: number }): Timeline {
   const starts: number[] = [];
@@ -687,16 +678,6 @@ export function timeline(shots: readonly Shot[], size: { width: number; height: 
     }
   }
 
-  function motion(t0: number, t1: number): number {
-    const i = indexAt(t1);
-    const d = tdur(i);
-    if (d === 0 || t0 >= starts[i] + d) return 0;
-    const kind = shots[i].transition;
-    if (kind === 'fade') return 0;
-    const span = kind === 'zoom' ? Math.max(W, H) * 0.4 : kind === 'push-up' || kind === 'push-down' ? H : W;
-    return Math.abs(ease.inOutExpo(progress(t1, starts[i], starts[i] + d)) - ease.inOutExpo(progress(t0, starts[i], starts[i] + d))) * span;
-  }
-
   return {
     duration,
     cuts,
@@ -707,6 +688,5 @@ export function timeline(shots: readonly Shot[], size: { width: number; height: 
       return starts[i];
     },
     draw,
-    motion,
   };
 }

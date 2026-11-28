@@ -1,4 +1,4 @@
-# UI as material
+# Rebuilding the product's interface
 
 To show a product, rebuild the part of its interface that matters and animate that. It is sharper than a screen
 recording at any zoom, every element can move, and nothing private leaks into the frame. There is no HTML or CSS

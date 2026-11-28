@@ -103,6 +103,3 @@ export function rgbaToRgb(rgba: Uint8Array | Uint8ClampedArray, pixels: number, 
   return out;
 }
 
-export function sameBytes(a: Uint8Array | Uint8ClampedArray, b: Uint8Array | Uint8ClampedArray): boolean {
-  return Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
-}

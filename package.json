@@ -1,7 +1,7 @@
 {
   "name": "shutterjs",
   "version": "0.1.0",
-  "description": "Launch videos from code. Brief your coding agent, pick an angle, get the video: rebuilt product UI, kinetic type, sound and real motion blur, rendered without a browser.",
+  "description": "Launch videos from code. Brief your coding agent, pick an angle, get the video: rebuilt product UI, animated type, sound and camera-style motion blur, rendered without a browser.",
   "keywords": ["launch-video", "product-video", "video", "render", "canvas", "motion-blur", "animation", "motion-graphics", "skia", "reels", "agent-skill", "claude-code"],
   "license": "PolyForm-Small-Business-1.0.0",
   "author": "Aswin Kumar <ash20pk@gmail.com>",

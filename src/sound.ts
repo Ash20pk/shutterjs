@@ -1,5 +1,5 @@
-// Sound: effects synthesised from scratch, voice and music files mixed in, one room shared by all the effects so they
-// sound like the same place. Deterministic: the same spec always gives the same samples.
+// Sound: effects synthesised from scratch, voice and music files mixed in, all the effects sent through a single reverb so they
+// sit together. Deterministic: the same spec always gives the same samples.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,8 +45,8 @@ export interface SoundSpec {
   events?: SoundEvent[];
   voice?: VoiceClip[];
   music?: MusicBed;
-  /** how much room the effects get, 0 to 1; default 0.14 */
-  room?: number;
+  /** how much reverb the effects get, 0 to 1; default 0.14 */
+  reverb?: number;
 }
 
 // a small deterministic noise source
@@ -144,8 +144,8 @@ export function synth(e: SoundEvent, seed = 1): Float32Array {
   }
 }
 
-// One shared room: four combs into two all-passes (a plain Schroeder reverb), short and dark.
-function room(dry: Float32Array): Float32Array {
+// The reverb: four combs into two all-passes (a plain Schroeder reverb), short and dark.
+function reverbTail(dry: Float32Array): Float32Array {
   const out = new Float32Array(dry.length);
   for (const [ms, fb] of [[29.7, 0.74], [37.1, 0.72], [41.1, 0.7], [43.7, 0.69]] as const) {
     const d = Math.round((ms / 1000) * SR);
@@ -201,7 +201,7 @@ export function mix(spec: SoundSpec, duration: number, cwd = '.'): Float32Array 
     }
   };
 
-  // effects: dry into the mix, a mono send into the room
+  // effects: dry into the mix, a mono send into the reverb
   const send = new Float32Array(n);
   (spec.events ?? []).forEach((e, i) => {
     const s = synth(e, i + 1);
@@ -211,12 +211,12 @@ export function mix(spec: SoundSpec, duration: number, cwd = '.'): Float32Array 
     const o = Math.round(e.at * SR);
     for (let k = Math.max(0, -o); k < s.length && o + k < n; k++) send[o + k] += s[k] * g;
   });
-  const wet = spec.room ?? 0.14;
+  const wet = spec.reverb ?? 0.14;
   if (wet > 0 && spec.events?.length) {
-    const rv = room(send);
+    const rv = reverbTail(send);
     for (let i = 0; i < n; i++) {
       L[i] += rv[i] * wet;
-      R[i] += rv[Math.max(0, i - 211)] * wet; // a few ms apart, so the room has width
+      R[i] += rv[Math.max(0, i - 211)] * wet; // a few ms apart, for width
     }
   }
 

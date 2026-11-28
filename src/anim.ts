@@ -1,4 +1,4 @@
-// Time helpers. Everything here is a pure function of time, so any frame can be rendered on its own, in any order, on any worker.
+// Time helpers. Nothing here keeps state: each value is computed from the time you pass in, so any frame can be rendered on its own, in any order, on any worker.
 
 export const clamp = (x: number, lo = 0, hi = 1): number => Math.min(hi, Math.max(lo, x));
 export const lerp = (a: number, b: number, u: number): number => a + (b - a) * u;

@@ -12,7 +12,7 @@ const HELP = `shutter: render canvas scenes to video
   shutter render <scene.js> --out out.mp4 [options]
   shutter still  <scene.js> --at <seconds> --out frame.png [options]
   shutter sheet  <scene.js> --out sheet.png [--count 12 | --at 0.5,1,2] [--cols 4]
-  shutter check  <scene.js> [--json] [--max-still 1.2]   pacing: dead stretches, pops, slideshow, where sounds belong
+  shutter check  <scene.js> [--json] [--max-still 1.2]   pacing: dead stretches, pops, held frames, where sounds belong
   shutter sound  <scene.js> --out mix.wav                the scene's soundtrack on its own
   shutter skill  [--global] [--agent claude,agents]     teach your coding agent to use shutterjs
   shutter skill  --print                                 print the skill's folder
@@ -21,8 +21,9 @@ options
   --scale <n>       pixel density (2 = final quality on a 1080x1920 scene)   default 1
   --fps <n>         override the scene's fps
   --shutter <deg>   shutter angle, 0 = no motion blur                         default 180
-  --samples <n>     blur samples per moving frame                             default 6
-  --samples-min/--samples-max/--gap   used when the scene has a motion() hint
+  --samples <n>     exposures for a frame whose motion cannot be measured       default 4
+  --samples-max <n> most exposures one frame may take                          default 32
+  --gap <px>        pixels a shape may travel between exposures                default 10
   --workers <n>     worker processes                                          default half the cores
   --cpu             draw on the CPU instead of the GPU
   --from/--to <f>   frame range
@@ -46,7 +47,6 @@ const { values: v, positionals: pos } = parseArgs({
     fps: { type: 'string' },
     shutter: { type: 'string' },
     samples: { type: 'string' },
-    'samples-min': { type: 'string' },
     'samples-max': { type: 'string' },
     gap: { type: 'string' },
     workers: { type: 'string' },
@@ -110,7 +110,7 @@ try {
   } else {
     if (!file || !v.out) usage(1);
     const shutter = Object.fromEntries(
-      Object.entries({ angle: num(v.shutter), samples: num(v.samples), samplesMin: num(v['samples-min']), samplesMax: num(v['samples-max']), gap: num(v.gap) })
+      Object.entries({ angle: num(v.shutter), samples: num(v.samples), samplesMax: num(v['samples-max']), gap: num(v.gap) })
         .filter(([, x]) => x !== undefined),
     );
     const resize = v.resize ? (v.resize.split('x').map(Number) as [number, number]) : undefined;

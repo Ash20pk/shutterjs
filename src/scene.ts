@@ -26,17 +26,12 @@ export interface SceneSpec {
   /** runs once per worker before the first frame: load images, build lookup tables */
   setup?: () => void | Promise<void>;
   /**
-   * Draw the scene at time t (seconds). Must be a pure function of t: workers render frames out of order,
+   * Draw the scene at time t (seconds). It may depend on nothing but t: workers render frames out of order,
    * and motion blur draws several instants per frame.
    */
   draw: (ctx: CanvasRenderingContext2D, t: number, info: FrameInfo) => void | Promise<void>;
   /** hard cuts, in seconds. Motion blur never mixes the two sides of a cut. */
   cuts?: number[];
-  /**
-   * Optional: the furthest anything on screen travels between t0 and t1, in scene units.
-   * When given, each frame takes only as many blur samples as its motion needs.
-   */
-  motion?: (t0: number, t1: number) => number;
   /**
    * The soundtrack: synthesised effects by time, voice files, a music bed. Mixed and added to the video on render,
    * unless an audio file is passed to render instead.
