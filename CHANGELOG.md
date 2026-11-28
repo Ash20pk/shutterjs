@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- Motion probe: shapes are paired per kind, by order when both ends of the exposure drew the same number and otherwise
+  against the nearest few around the same place, so one shape that appears or vanishes no longer mispairs every shape
+  drawn after it. Jumps longer than a quarter of the frame in one exposure (a particle wrapping round the edge) and
+  shapes that stay outside the frame no longer count as travel. On a busy 1080x1920 reel this took exposures from
+  ~7 to ~2.5 per frame and the render from 6:52 to 1:57, with the same blur on what is actually moving.
+
 ## 0.1.0
 
 First release.
